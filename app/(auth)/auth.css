@@ -1,0 +1,116 @@
+/* Buzz Crew auth theme — palette sampled from public/logo-full.png */
+.bz-auth {
+  --bz-ink: #1b1d45;        /* logo deep indigo */
+  --bz-violet: #4b2f86;     /* logo deep violet */
+  --bz-plum: #6b3f98;       /* logo plum */
+  --bz-orchid: #8c62b3;     /* logo orchid */
+  --bz-lilac: #c8acdf;      /* logo lilac */
+  --bz-gold: #e5bd2e;       /* logo gold */
+  --bz-cream: #faf0c8;      /* logo cream */
+  --bz-teal: #3f97ab;       /* logo teal */
+  --bz-navy: #24407a;       /* logo navy */
+
+  --bz-wall: #d8d6ee;
+  --bz-floor: #c4c2e4;
+  --bz-card: #fcf7ee;
+  --bz-muted: #7a7ca0;
+
+  font-family: var(--font-nunito), ui-rounded, system-ui, sans-serif;
+  color: var(--bz-violet);
+  background: linear-gradient(to bottom, var(--bz-wall) 0%, #cfcde9 100%);
+}
+
+.bz-display {
+  font-family: var(--font-fredoka), var(--font-nunito), ui-rounded, sans-serif;
+}
+
+/* Tall outer clay card */
+.bz-clay-outer {
+  background: linear-gradient(165deg, #fffbf4 0%, #f6eee1 100%);
+  box-shadow:
+    0 40px 70px -30px rgba(52, 29, 104, 0.45),
+    0 12px 24px -12px rgba(74, 43, 114, 0.25),
+    inset 10px 10px 18px rgba(255, 255, 255, 0.9),
+    inset -10px -14px 24px rgba(190, 160, 130, 0.22);
+}
+
+/* Inner form clay card */
+.bz-clay-inner {
+  background: linear-gradient(170deg, #fffdf8 0%, #f7f0e4 100%);
+  box-shadow:
+    0 30px 50px -22px rgba(52, 29, 104, 0.45),
+    0 6px 14px -6px rgba(74, 43, 114, 0.2),
+    inset 6px 6px 12px rgba(255, 255, 255, 0.95),
+    inset -6px -8px 16px rgba(190, 160, 130, 0.2);
+}
+
+/* Pill input */
+.bz-field {
+  background: linear-gradient(180deg, #fbf6ee 0%, #f3ebdf 100%);
+  box-shadow:
+    0 4px 10px -4px rgba(74, 43, 114, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 4px rgba(190, 160, 130, 0.18);
+  transition: box-shadow 160ms ease;
+}
+.bz-field:focus-within {
+  box-shadow:
+    0 0 0 3px rgba(141, 85, 144, 0.28),
+    0 4px 10px -4px rgba(74, 43, 114, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Round icon badge on the left of each field */
+.bz-badge {
+  background: radial-gradient(circle at 35% 30%, #c5a2d6 0%, #a079bf 45%, #7f509f 100%);
+  box-shadow:
+    0 5px 10px -4px rgba(74, 43, 114, 0.55),
+    inset 2px 3px 5px rgba(255, 255, 255, 0.45),
+    inset -2px -3px 6px rgba(52, 29, 104, 0.35);
+}
+
+/* Primary clay button */
+.bz-button {
+  background: linear-gradient(180deg, #a37cc6 0%, #8a5bb0 55%, #74469b 100%);
+  box-shadow:
+    0 14px 24px -10px rgba(74, 43, 114, 0.7),
+    inset 0 3px 6px rgba(255, 255, 255, 0.35),
+    inset 0 -5px 10px rgba(52, 29, 104, 0.35);
+  transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+}
+.bz-button:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.bz-button:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 6px 12px -8px rgba(74, 43, 114, 0.7),
+    inset 0 3px 6px rgba(52, 29, 104, 0.3);
+}
+
+/* Round social buttons */
+.bz-social {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f5efe6 70%, #ebe1d3 100%);
+  box-shadow:
+    0 10px 18px -8px rgba(74, 43, 114, 0.4),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.9),
+    inset -3px -4px 8px rgba(190, 160, 130, 0.25);
+  transition: transform 140ms ease;
+}
+.bz-social:hover { transform: translateY(-2px); }
+
+.bz-soft-shadow { filter: drop-shadow(0 14px 18px rgba(52, 29, 104, 0.28)); }
+
+@keyframes bz-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.bz-float { animation: bz-float 6s ease-in-out infinite; }
+.bz-float-slow { animation: bz-float 8s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bz-float, .bz-float-slow { animation: none; }
+}
+
+/* pointer cursor on everything clickable */
+.bz-auth :is(a[href], button, [role="button"], label[for]) {
+  cursor: pointer;
+}
