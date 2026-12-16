@@ -53,7 +53,7 @@ async function BusinessView({ searchParams }: { searchParams: Promise<Record<str
   else body = <SalariesBoard rows={salaryList(v)} />;
 
   return (
-    <div className="bz-stagger flex flex-col gap-5 lg:h-full lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
+    <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[var(--bz-night-2)] px-4 py-3.5 sm:px-5">
         <div>
           <h1 className="bz-display flex items-center gap-3 text-[1.6rem] font-semibold">

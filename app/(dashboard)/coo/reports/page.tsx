@@ -37,7 +37,7 @@ function ReportCard({ meta, r }: { meta: (typeof kinds)[number]; r: Report | nul
           <Icon name={meta.icon} className="h-[18px] w-[18px]" />
         </span>
         <div className="min-w-0 leading-tight">
-          <h2 className="truncate text-[0.95rem] font-extrabold" title={meta.title}>
+          <h2 className="line-clamp-2 text-[0.95rem] font-extrabold" title={meta.title}>
             {meta.title}
           </h2>
           <p className="mt-0.5 text-[0.7rem] font-bold text-black/45">{meta.cadence}</p>
@@ -90,7 +90,7 @@ export default async function CooReportsPage() {
   const recent = listReports(v, 12);
 
   return (
-    <div className="bz-stagger flex flex-col gap-5 lg:h-full lg:min-h-0">
+    <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[var(--bz-night-2)] px-4 py-3.5 sm:px-5">
         <div>
           <h1 className="bz-display flex items-center gap-3 text-[1.6rem] font-semibold">
@@ -104,13 +104,13 @@ export default async function CooReportsPage() {
         </span>
       </div>
 
-      <div className="bz-stagger grid grid-cols-1 gap-4 md:grid-cols-3 lg:min-h-0 lg:flex-1">
+      <div className="bz-stagger grid grid-cols-1 gap-4 md:grid-cols-3 fit:min-h-0 fit:flex-1">
         {kinds.map((k) => (
           <ReportCard key={k.kind} meta={k} r={latest[k.kind]} />
         ))}
       </div>
 
-      <section className="bz-h760 rounded-[22px] bg-[var(--bz-night-2)] px-5 py-2 lg:max-h-[34%] lg:overflow-y-auto">
+      <section className="bz-h760 rounded-[22px] bg-[var(--bz-night-2)] px-5 py-2 fit:max-h-[34%] fit:overflow-y-auto">
         <p className="py-2 text-[0.72rem] font-extrabold uppercase tracking-wider text-white/40">Recent reports</p>
         {recent.length ? (
           <ul>

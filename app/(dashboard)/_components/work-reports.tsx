@@ -154,7 +154,7 @@ export function ReportsBoard({ area, reports, focus }: { area: Area; reports: Wo
   const blockers = reports.filter((r) => r.kind === "blocker" && !r.ack).length;
 
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+    <div className="flex flex-col gap-4 fit:h-full fit:min-h-0">
       <header className="bz-rise flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -194,7 +194,7 @@ export function ReportsBoard({ area, reports, focus }: { area: Area; reports: Wo
         </div>
       </header>
 
-      <ul className="bz-scroll flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
+      <ul className="bz-scroll flex min-h-0 flex-1 flex-col gap-3 fit:overflow-y-auto lg:pr-1">
         {rows.map((r) => (
           <li
             key={r.id}

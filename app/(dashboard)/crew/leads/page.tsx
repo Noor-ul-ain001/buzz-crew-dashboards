@@ -23,7 +23,7 @@ async function LeadsView() {
   const v = await requireRole("employee");
   const sales = isSalesPerson(v.employeeId);
   return (
-    <div className="bz-stagger flex flex-col gap-5 lg:h-full lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
+    <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
         <h1 className="bz-display flex items-center gap-3 text-[1.8rem] font-semibold text-[var(--bz-ink)]">
           <PageMark seed={5} />

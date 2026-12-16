@@ -62,7 +62,7 @@ export function PeopleBoard({ people, tasks, attendance }: Props) {
   const busiest = rows.length ? rows.reduce((a, b) => (b.open > a.open ? b : a)) : null;
 
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+    <div className="flex flex-col gap-4 fit:h-full fit:min-h-0">
       <header className="bz-rise flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="bz-display flex items-center gap-3 text-[1.7rem] font-semibold">
@@ -110,7 +110,7 @@ export function PeopleBoard({ people, tasks, attendance }: Props) {
         </div>
       </div>
 
-      <div className="bz-stagger grid gap-3 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-1 xl:grid-cols-3">
+      <div className="bz-stagger grid gap-3 sm:grid-cols-2 fit:min-h-0 fit:flex-1 fit:overflow-y-auto lg:pb-1 xl:grid-cols-3">
         {rows.map(({ person, open, done, dueToday, review, pct, next }) => (
           <article key={person.id} className="bz-pane flex flex-col rounded-[24px] p-4">
             <div className="flex items-center gap-3">

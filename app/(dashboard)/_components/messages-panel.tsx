@@ -154,11 +154,11 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
   const subtitle = !active ? "" : active.kind === "group" ? `${active.members} members` : [active.person?.job_title, active.person?.department].filter(Boolean).join(" · ");
 
   return (
-    <div className="grid gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+    <div className="bz-msg-grid grid gap-4 fit:h-full fit:min-h-0 md:grid-cols-[minmax(0,270px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
       {/* conversation list */}
       <section
         aria-label="Conversations"
-        className={`${mobileThread ? "hidden lg:flex" : "flex"} min-h-0 flex-col overflow-hidden rounded-[28px] bg-white/85 shadow-[0_22px_44px_-32px_rgb(27_35_100/0.38),inset_0_1px_0_#fff] backdrop-blur-lg`}
+        className={`${mobileThread ? "hidden md:flex" : "flex"} min-h-0 flex-col overflow-hidden rounded-[28px] bg-white/85 shadow-[0_22px_44px_-32px_rgb(27_35_100/0.38),inset_0_1px_0_#fff] backdrop-blur-lg`}
       >
         <header className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5">
           <h1 className="bz-display flex-1 text-[1.4rem] font-semibold text-[var(--bz-ink)]">{picking ? "New message" : "Messages"}</h1>
@@ -249,11 +249,11 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
       </section>
 
       {/* thread */}
-      <section aria-label={active ? `Chat with ${active.name}` : "Chat"} className={`${mobileThread ? "flex" : "hidden lg:flex"} bz-crew-chat min-h-0 flex-col overflow-hidden rounded-[28px]`}>
+      <section aria-label={active ? `Chat with ${active.name}` : "Chat"} className={`${mobileThread ? "flex" : "hidden md:flex"} bz-crew-chat min-h-0 flex-col overflow-hidden rounded-[28px]`}>
         {active ? (
           <>
             <header className="flex items-center gap-3 border-b border-white/70 bg-white/60 px-4 py-3 backdrop-blur sm:px-5">
-              <button type="button" onClick={() => setMobileThread(false)} aria-label="Back to chats" className="bz-pane grid h-9 w-9 shrink-0 place-items-center rounded-full lg:hidden">
+              <button type="button" onClick={() => setMobileThread(false)} aria-label="Back to chats" className="bz-pane grid h-9 w-9 shrink-0 place-items-center rounded-full md:hidden">
                 <Icon name="arrowRight" className="h-4 w-4 -rotate-180" />
               </button>
               <ThreadAvatar t={active} size="h-10 w-10" />

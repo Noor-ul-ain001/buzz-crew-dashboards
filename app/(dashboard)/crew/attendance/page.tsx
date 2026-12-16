@@ -68,8 +68,8 @@ export default async function CrewAttendancePage() {
   const monthName = t0.toLocaleDateString("en-GB", { month: "long" });
 
   return (
-    <div className="bz-stagger grid grid-cols-1 gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6">
-      <main className="flex min-h-0 flex-col gap-5 lg:overflow-y-auto [&>*]:shrink-0">
+    <div className="bz-stagger grid grid-cols-1 gap-5 fit:h-full fit:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6">
+      <main className="flex min-h-0 flex-col gap-5 fit:overflow-y-auto [&>*]:shrink-0">
         <div className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
           <h1 className="bz-display flex items-center gap-3 text-[1.8rem] font-semibold text-[var(--bz-ink)]">
             <PageMark seed={5} />
@@ -125,7 +125,7 @@ export default async function CrewAttendancePage() {
         </section>
       </main>
 
-      <aside className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start lg:flex lg:min-h-0 lg:items-stretch lg:overflow-y-auto [&>*]:shrink-0">
+      <aside className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start lg:flex fit:min-h-0 lg:items-stretch fit:overflow-y-auto [&>*]:shrink-0">
         <CheckCard state={state} dateLabel={t0.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} />
 
         <div className="bz-pane rounded-[24px] p-5">

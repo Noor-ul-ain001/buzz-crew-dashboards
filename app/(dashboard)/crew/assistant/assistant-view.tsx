@@ -25,7 +25,7 @@ export default async function AssistantView({ searchParams }: { searchParams: Pr
   const conversationId = c && initial.length ? c : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6">
+    <div className="grid grid-cols-1 gap-5 fit:h-full fit:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6">
       <AssistantChat
         key={conversationId ?? `new-${q ?? ""}`}
         base="/crew"
@@ -37,7 +37,7 @@ export default async function AssistantView({ searchParams }: { searchParams: Pr
         autoAsk={conversationId ? undefined : q}
       />
 
-      <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto">
+      <aside className="flex flex-col gap-4 fit:min-h-0 fit:overflow-y-auto">
         <div className="rounded-[24px] bg-white p-5">
           <p className="flex items-center gap-2 text-[0.92rem] font-extrabold text-[var(--bz-ink)]">
             <Icon name="sparkles" className="h-4 w-4 text-[var(--bz-plum)]" /> I can help with
