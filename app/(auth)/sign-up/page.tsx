@@ -1,19 +1,27 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AuthForm } from "../_components/auth-form";
+import { configuredProviders } from "@/lib/auth/oauth";
+import { AuthForm, type AuthQuery } from "../_components/auth-form";
 import { AuthScene } from "../_components/auth-scene";
 
 export const metadata: Metadata = {
   title: "Sign Up · The Buzz Crew",
 };
 
-export default function SignUpPage() {
+export default function Page({ searchParams }: PageProps<"/sign-up">) {
   return (
-    <AuthScene title="Join the Crew" subtitle="Request access with a verified email">
-      {/* Reads ?error= / ?notice= from the sign-in callback */}
+    <AuthScene title="Join the Crew" subtitle="Request access to the crew">
       <Suspense fallback={<div className="h-[260px]" />}>
-        <AuthForm mode="sign-up" />
+        <Form searchParams={searchParams} />
       </Suspense>
     </AuthScene>
   );
+}
+
+/** Reads ?error= / ?notice= (from the OAuth callback) on the server, so the form is in the first HTML. */
+async function Form({ searchParams }: { searchParams: PageProps<"/sign-up">["searchParams"] }) {
+  const q = await searchParams;
+  const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : null);
+  const query: AuthQuery = { error: one("error"), provider: one("provider"), notice: one("notice"), email: one("email") };
+  return <AuthForm mode="sign-up" providers={configuredProviders()} query={query} />;
 }

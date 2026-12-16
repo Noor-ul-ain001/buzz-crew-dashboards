@@ -123,7 +123,9 @@ const pick = <T,>(xs: T[], seed: number) => xs[seed % xs.length];
 export function approveAccess(v: Viewer, a: Approval): string {
   assertManager(v);
   if (!grantableRoles(v).includes(a.role)) throw new Error(`You can't grant ${a.role.toUpperCase()} access.`);
-  const req = db().prepare("SELECT id, email, name, status FROM access_requests WHERE id = ?").get(a.requestId) as AccessRequest | undefined;
+  const req = db().prepare("SELECT id, email, name, status, password_hash FROM access_requests WHERE id = ?").get(a.requestId) as
+    | (AccessRequest & { password_hash: string })
+    | undefined;
   if (!req || req.status !== "pending") throw new Error("That request was already handled.");
   if (userByEmail(req.email)) throw new Error("That email already has access.");
 
@@ -153,8 +155,9 @@ export function approveAccess(v: Viewer, a: Approval): string {
       | { id: number; email: string }
       | undefined;
     if (account && !account.email.endsWith("@buzzcrew.example")) throw new Error("That employee already signs in with another email.");
-    if (account) db().prepare("UPDATE users SET email = ?, role = ?, password_hash = '' WHERE id = ?").run(req.email, a.role, account.id);
-    else db().prepare("INSERT INTO users (email, password_hash, role, employee_id) VALUES (?, '', ?, ?)").run(req.email, a.role, employeeId);
+    // A password chosen at sign-up comes along; social sign-ins have none.
+    if (account) db().prepare("UPDATE users SET email = ?, role = ?, password_hash = ? WHERE id = ?").run(req.email, a.role, req.password_hash, account.id);
+    else db().prepare("INSERT INTO users (email, password_hash, role, employee_id) VALUES (?, ?, ?, ?)").run(req.email, req.password_hash, a.role, employeeId);
     db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(req.email, employeeId);
     db().prepare("UPDATE access_requests SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?").run(new Date().toISOString(), v.userId, req.id);
     return (db().prepare("SELECT name FROM employees WHERE id = ?").get(employeeId) as { name: string }).name;
@@ -185,7 +188,7 @@ export function revokeAccess(v: Viewer, employeeId: number): string {
   if (u.id === v.userId) throw new Error("You can't remove your own access.");
   if (u.role === "coo" || (u.role === "hr" && v.role !== "coo")) throw new Error("Only the COO can remove HR access, and the COO's access can't be removed here.");
   tx(() => {
-    db().prepare("UPDATE users SET email = ? WHERE id = ?").run(`revoked-${u.id}@buzzcrew.example`, u.id);
+    db().prepare("UPDATE users SET email = ?, password_hash = '' WHERE id = ?").run(`revoked-${u.id}@buzzcrew.example`, u.id);
     db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(`revoked-e${employeeId}@buzzcrew.example`, employeeId);
     db().prepare("UPDATE access_requests SET status = 'declined', decided_at = ?, decided_by = ? WHERE email = ?").run(new Date().toISOString(), v.userId, u.email);
   });

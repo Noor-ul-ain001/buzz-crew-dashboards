@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS payroll (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,                      -- verified by Google / GitHub / Facebook (placeholder until linked)
-  password_hash TEXT NOT NULL DEFAULT '',          -- unused: COO/HR passwords live in the environment (lib/auth/password.ts)
+  password_hash TEXT NOT NULL DEFAULT '',          -- scrypt hash for people who signed up with a password ('' = none; env logins aren't stored)
   role TEXT NOT NULL,                              -- coo | hr | employee
   employee_id INTEGER NOT NULL REFERENCES employees(id)
 );
@@ -222,7 +222,7 @@ CREATE TABLE IF NOT EXISTS access_requests (
   id INTEGER PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,                      -- lower-case, verified by the provider
   name TEXT,
-  provider TEXT NOT NULL,                          -- google | github | facebook
+  provider TEXT NOT NULL,                          -- google | github | facebook | password
   status TEXT NOT NULL DEFAULT 'pending',          -- pending | approved | declined
   created_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
@@ -308,9 +308,6 @@ CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
 CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at);
-
--- Passwords are gone (social sign-in only): clear any left in older databases.
-UPDATE users SET password_hash = '' WHERE password_hash != '';
 `;
 
 /**
@@ -338,6 +335,7 @@ const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "chat_messages", column: "reply_to", ddl: "reply_to INTEGER REFERENCES chat_messages(id)" },
   { table: "leave_requests", column: "original_end_date", ddl: "original_end_date TEXT" },
   { table: "leave_requests", column: "original_days", ddl: "original_days INTEGER" },
+  { table: "access_requests", column: "password_hash", ddl: "password_hash TEXT NOT NULL DEFAULT ''" },
 ];
 
 /**

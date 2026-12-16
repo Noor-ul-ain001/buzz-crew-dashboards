@@ -33,7 +33,7 @@ export function AccessPanel({ requests, people, departments, roles, viewerEmail 
           Access
         </h1>
         <p className="text-[0.75rem] font-semibold text-[var(--bz-muted)]">
-          Employees sign in with the email and password in CREW_LOGINS (env vars). Google, GitHub or Facebook sign-ins from unknown emails wait here until you link them to an employee.
+          People who sign up wait here until you link them to an employee and approve them. Then they sign in with the email and password they chose.
         </p>
       </header>
 
@@ -49,7 +49,7 @@ export function AccessPanel({ requests, people, departments, roles, viewerEmail 
           <span className="rounded-full bg-[#e5bd2e] px-2 text-[0.7rem]">{pending.length}</span>
         </h2>
         {pending.length === 0 ? (
-          <p className="mt-2 text-[0.78rem] font-semibold text-[#1b1d45]/50">No one is waiting. New sign-ins from unknown emails show up here.</p>
+          <p className="mt-2 text-[0.78rem] font-semibold text-[#1b1d45]/50">No one is waiting. New sign-ups show up here.</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {pending.map((r) => (
@@ -124,7 +124,7 @@ function RequestCard({
   onDecline: () => void;
   busy: boolean;
 }) {
-  // Guess the employee from the name the provider gave us.
+  // Guess the employee from the name they gave.
   const guess = r.name ? unlinked.find((p) => p.name.toLowerCase() === r.name!.toLowerCase()) : undefined;
   const [link, setLink] = useState<string>(guess ? String(guess.id) : unlinked.length ? String(unlinked[0].id) : "new");
   const [, action, pending] = useActionState<ActionResult, FormData>(async (prev, form) => {
@@ -139,12 +139,16 @@ function RequestCard({
         <div className="min-w-0">
           <p className="truncate text-[0.86rem] font-extrabold">{r.name ?? r.email}</p>
           <p className="truncate text-[0.7rem] font-semibold text-[#1b1d45]/55">
-            {r.email} · verified by {r.provider[0].toUpperCase() + r.provider.slice(1)}
+            {r.email} · {r.provider === "password" ? "signed up with a password (email not verified)" : `verified by ${r.provider[0].toUpperCase() + r.provider.slice(1)}`}
           </p>
         </div>
-        <span className="flex items-center gap-1 rounded-full bg-[#3fbf7f]/15 px-2.5 py-1 text-[0.62rem] font-extrabold text-[#1f7a4d]">
-          <Icon name="check" className="h-3 w-3" /> Verified email
-        </span>
+        {r.provider === "password" ? (
+          <span className="rounded-full bg-[#e5bd2e]/25 px-2.5 py-1 text-[0.62rem] font-extrabold text-[#8a6a00]">Check it&apos;s really them</span>
+        ) : (
+          <span className="flex items-center gap-1 rounded-full bg-[#3fbf7f]/15 px-2.5 py-1 text-[0.62rem] font-extrabold text-[#1f7a4d]">
+            <Icon name="check" className="h-3 w-3" /> Verified email
+          </span>
+        )}
       </div>
 
       <form action={action} className="mt-3 grid gap-2 sm:grid-cols-[1fr_140px]">

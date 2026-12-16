@@ -44,6 +44,9 @@ function creds(p: Provider) {
 
 export const isConfigured = (p: Provider) => creds(p) !== null;
 
+/** Providers with keys set; the sign-in page only shows these buttons. */
+export const configuredProviders = (): Provider[] => PROVIDERS.filter(isConfigured);
+
 export const randomToken = () => randomBytes(32).toString("base64url");
 const challenge = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
 

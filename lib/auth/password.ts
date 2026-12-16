@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { db, tx } from "../erp/db";
 import { audit } from "../erp/audit";
 import type { SignInUser } from "./accounts";
@@ -17,8 +17,12 @@ import type { Role } from "./token";
  * samreen@anything.com is the employee seeded as samreen@buzzcrew.example
  * (see emailFor() in lib/erp/seed.ts). Once linked, the account keeps that email.
  *
- * Nothing is stored in the database except the email, which is linked to the
- * account on a successful sign-in. Google, GitHub and Facebook still work too.
+ * Nothing is stored in the database for these env logins except the email,
+ * which is linked to the account on a successful sign-in.
+ *
+ * Anyone else can sign up with a password (stored as a scrypt hash). The sign-up
+ * waits as an access request until HR or the COO approves it on the Access page.
+ * Google, GitHub and Facebook also work once their keys are set.
  */
 
 type StaffRole = Extract<Role, "coo" | "hr">;
@@ -69,7 +73,29 @@ export function syncEnvLogins() {
   gs.__bzLoginSync = sig;
 }
 
-export type PasswordLogin = { kind: "ok"; user: SignInUser } | { kind: "invalid" } | { kind: "locked"; minutes: number };
+/* Stored passwords: "scrypt$<salt>$<hash>". */
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("base64url");
+  return `scrypt$${salt}$${scryptSync(password, salt, 32).toString("base64url")}`;
+}
+
+function checkPassword(password: string, stored: string): boolean {
+  const [kind, salt, hash] = stored.split("$");
+  if (kind !== "scrypt" || !salt || !hash) return false;
+  const want = Buffer.from(hash, "base64url");
+  const got = scryptSync(password, salt, want.length);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+/** Used for unknown emails so a wrong email takes as long as a wrong password. */
+const DUMMY_HASH = hashPassword(randomBytes(12).toString("hex"));
+
+export type PasswordLogin =
+  | { kind: "ok"; user: SignInUser }
+  | { kind: "invalid" }
+  | { kind: "locked"; minutes: number }
+  | { kind: "pending" }
+  | { kind: "declined" };
 
 export function passwordLogin(rawEmail: string, password: string): PasswordLogin {
   const email = norm(rawEmail);
@@ -90,6 +116,12 @@ export function passwordLogin(rawEmail: string, password: string): PasswordLogin
   }
 
   if (!role) {
+    // Not an env login: someone who signed up with a password.
+    const stored = storedLogin(email, password);
+    if (stored) {
+      fails.delete(email);
+      return stored;
+    }
     const n = f && f.until !== 0 ? 1 : (f?.n ?? 0) + 1; // an expired lock starts the count again
     fails.set(email, { n, until: n >= MAX_FAILS ? now + LOCK_MS : 0 });
     if (n >= MAX_FAILS) audit({ actor: "system", action: `Password sign-in locked for ${email} after ${n} failed attempts`, scopes: ["people"], outcome: "declined" });
@@ -154,4 +186,41 @@ function linkCrewAccount(email: string): SignInUser | null {
   audit({ actor: "system", action: `Linked ${email} to ${placeholder.name}'s account (password sign-in)`, scopes: ["people"], outcome: "executed" });
   const u = q(email);
   return u ? { ...u } : null;
+}
+
+/** A password saved at sign-up: an approved account, or a request still waiting for HR. */
+function storedLogin(email: string, password: string): PasswordLogin | null {
+  const user = db()
+    .prepare(
+      `SELECT u.id, u.employee_id, u.role, e.name, u.email, u.password_hash FROM users u JOIN employees e ON e.id = u.employee_id
+       WHERE lower(u.email) = ? AND u.password_hash != '' AND e.status != 'left'`,
+    )
+    .get(email) as (SignInUser & { password_hash: string }) | undefined;
+  if (user) {
+    if (!checkPassword(password, user.password_hash)) return null;
+    return { kind: "ok", user: { id: user.id, employee_id: user.employee_id, role: user.role, name: user.name, email: user.email } };
+  }
+  const req = db().prepare("SELECT status, password_hash FROM access_requests WHERE email = ? AND password_hash != ''").get(email) as
+    | { status: string; password_hash: string }
+    | undefined;
+  if (!checkPassword(password, req?.password_hash ?? DUMMY_HASH) || !req) return null;
+  return req.status === "declined" ? { kind: "declined" } : { kind: "pending" }; // approved requests have a user row
+}
+
+export type SignUpResult = { kind: "requested" } | { kind: "exists" } | { kind: "already_requested" };
+
+/** Saves a sign-up as an access request for HR / the COO to approve. */
+export function signUpWithPassword(name: string, rawEmail: string, password: string): SignUpResult {
+  const email = norm(rawEmail);
+  const taken =
+    db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email) ||
+    [staffCreds("coo"), staffCreds("hr"), ...crewCreds()].some((c) => c?.email === email);
+  if (taken) return { kind: "exists" };
+  if (db().prepare("SELECT 1 FROM access_requests WHERE email = ?").get(email)) return { kind: "already_requested" };
+  const now = new Date().toISOString();
+  db()
+    .prepare("INSERT INTO access_requests (email, name, provider, status, created_at, last_seen_at, password_hash) VALUES (?, ?, 'password', 'pending', ?, ?, ?)")
+    .run(email, name, now, now, hashPassword(password));
+  audit({ actor: "system", action: `Access requested by ${name} (${email}) with a password`, scopes: ["people"], outcome: "proposed" });
+  return { kind: "requested" };
 }
