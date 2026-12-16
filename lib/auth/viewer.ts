@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "../erp/db";
 import type { Viewer } from "../erp/access";
+import { syncEnvLogins } from "./password";
 import { SESSION_COOKIE, homeFor, verifySession, type Role } from "./token";
 
 /** The signed-in user, or null. Reads the session cookie. */
@@ -14,6 +15,7 @@ export async function getViewer(): Promise<Viewer | null> {
   await io();
   const session = verifySession(token);
   if (!session) return null;
+  syncEnvLogins(); // env logins are linked in this process's database too (see lib/auth/password.ts)
   const row = db()
     .prepare("SELECT u.id, u.role, u.email, e.id AS eid, e.name FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.id = ?")
     .get(session.uid) as { id: number; role: Role; email: string; eid: number; name: string } | undefined;

@@ -52,6 +52,23 @@ const LOCK_MS = 15 * 60 * 1000;
 const g = globalThis as { __bzLoginFails?: Map<string, { n: number; until: number }> };
 const fails = (g.__bzLoginFails ??= new Map());
 
+/**
+ * Links every env login to its account. Run once per server process before reading a session,
+ * because each process may have its own database (on Vercel every instance has a fresh copy in /tmp):
+ * a sign-in on one instance must still be recognised on the others.
+ */
+export function syncEnvLogins() {
+  const sig = JSON.stringify([staffCreds("coo")?.email, staffCreds("hr")?.email, crewCreds().map((c) => c.email)]);
+  const gs = globalThis as { __bzLoginSync?: string };
+  if (gs.__bzLoginSync === sig) return;
+  for (const r of ["coo", "hr"] as const) {
+    const c = staffCreds(r);
+    if (c) linkStaffAccount(r, c.email);
+  }
+  for (const c of crewCreds()) linkCrewAccount(c.email);
+  gs.__bzLoginSync = sig;
+}
+
 export type PasswordLogin = { kind: "ok"; user: SignInUser } | { kind: "invalid" } | { kind: "locked"; minutes: number };
 
 export function passwordLogin(rawEmail: string, password: string): PasswordLogin {
