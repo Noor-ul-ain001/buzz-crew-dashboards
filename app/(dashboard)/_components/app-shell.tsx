@@ -2,6 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { AvatarChip, type Person } from "./avatar";
 import { Icon } from "./icon";
+import type { AppNotification } from "@/lib/erp/notify";
+import type { Area } from "../report-actions";
+import { NotificationsBell, type Notification } from "./notifications";
+import { SearchCommand, type SearchItem } from "./search-command";
 import { MobileNav, SideNav, type NavItem } from "./side-nav";
 
 export type RecentItem = { title: string; meta: string; href: string };
@@ -9,6 +13,10 @@ export type RecentItem = { title: string; meta: string; href: string };
 type ShellProps = {
   /** "coo" or "crew": picks page-level colour remaps in dashboard.css */
   variant: "coo" | "crew";
+  /** which dashboard this is, for the live notification bell */
+  area: Area;
+  /** the viewer's saved notifications when the page loaded; the bell polls for more */
+  liveNotifications: AppNotification[];
   roleLabel: string;
   home: string;
   nav: NavItem[];
@@ -20,6 +28,8 @@ type ShellProps = {
   /** main call to action in the top bar */
   action: React.ReactNode;
   searchPlaceholder: string;
+  /** optional control after the avatar, e.g. a sign-out button */
+  profileAction?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -28,7 +38,21 @@ type ShellProps = {
  * Sidebar (menu + recent list) on the left, search top bar, then the page.
  * On lg+ it fills the viewport; below lg the menu becomes chips.
  */
-export function AppShell({ variant, roleLabel, home, nav, user, recentTitle, recent, recentCta, action, searchPlaceholder, children }: ShellProps) {
+export function AppShell({ variant, area, liveNotifications, roleLabel, home, nav, user, recentTitle, recent, recentCta, action, searchPlaceholder, profileAction, children }: ShellProps) {
+  const assistantHref = nav.find((n) => n.icon === "sparkles")?.href;
+
+  const searchItems: SearchItem[] = [
+    ...nav.map((n) => ({ label: n.label, sub: n.href, href: n.href, icon: n.icon })),
+    ...recent.map((r) => ({ label: r.title, sub: r.meta, href: r.href })),
+    ...(assistantHref ? [{ label: "Ask Buzz AI", sub: "Answer from your records", href: assistantHref, icon: "sparkles" as const }] : []),
+  ];
+
+  // Built from live counts: every menu item with a badge becomes a notification.
+  const notifications: Notification[] = nav
+    .filter((n) => n.badge && n.href !== home)
+    .map((n) => ({ id: n.href, icon: n.icon, title: n.notice ?? `${n.badge} in ${n.label}`, meta: n.label, href: n.href, unread: true }));
+
+
   return (
     <div className={`bz-${variant} bz-wash flex w-full p-2.5 text-[var(--bz-ink)] sm:p-4 lg:h-dvh lg:p-5`}>
       <div className="bz-window flex w-full min-w-0 rounded-[30px] lg:min-h-0 lg:rounded-[36px]">
@@ -55,7 +79,7 @@ export function AppShell({ variant, roleLabel, home, nav, user, recentTitle, rec
             </p>
             <ul className="mt-2 min-h-0 space-y-0.5 overflow-hidden">
               {recent.map((r) => (
-                <li key={r.title}>
+                <li key={`${r.href}-${r.title}`}>
                   <Link href={r.href} className="block rounded-xl px-2 py-1.5 transition-colors hover:bg-white/80">
                     <span className="block truncate text-[0.78rem] font-bold">{r.title}</span>
                     <span className="block text-[0.66rem] font-semibold text-[#1b1d45]/45">{r.meta}</span>
@@ -81,27 +105,15 @@ export function AppShell({ variant, roleLabel, home, nav, user, recentTitle, rec
               <Link href={home} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white shadow-sm lg:hidden">
                 <Image src="/logo-full.png" alt="The Buzz Crew" width={441} height={463} className="h-7 w-auto" />
               </Link>
-              <label className="bz-pane hidden h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 text-[#1b1d45]/45 sm:flex sm:max-w-[420px]">
-                <Icon name="search" className="h-4 w-4 shrink-0" />
-                <span className="sr-only">Search</span>
-                <input
-                  type="search"
-                  placeholder={searchPlaceholder}
-                  className="min-w-0 flex-1 bg-transparent text-[0.82rem] font-semibold text-[#1b1d45] outline-none placeholder:text-[#1b1d45]/45"
-                />
-                <kbd className="rounded-md bg-[#1b1d45]/[0.06] px-1.5 py-0.5 font-sans text-[0.66rem] font-bold">⌘K</kbd>
-              </label>
+              <SearchCommand placeholder={searchPlaceholder} askHref={assistantHref} items={searchItems} />
 
               <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
                 {action}
-                <button type="button" aria-label="Notifications" className="bz-pane relative grid h-11 w-11 place-items-center rounded-full">
-                  <Icon name="bell" className="h-[18px] w-[18px]" />
-                  <span className="bz-ping absolute right-3 top-3 h-2 w-2 rounded-full bg-[#e5bd2e]" />
-                  <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#e5bd2e] ring-2 ring-white" />
-                </button>
+                <NotificationsBell items={notifications} area={area} initial={liveNotifications} />
                 <button type="button" aria-label={`${user.name}, profile`} className="rounded-full">
                   <AvatarChip person={user} size="h-11 w-11" ring="ring-2 ring-white" />
                 </button>
+                {profileAction}
               </div>
             </div>
             <MobileNav items={nav} home={home} />

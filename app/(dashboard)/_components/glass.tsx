@@ -8,18 +8,25 @@ export function PromptHero({
   title,
   placeholder,
   chips,
+  action,
+  footnote = "Answers come from live ERP data",
 }: {
   title: string[];
   placeholder: string[];
   chips: { label: string; icon: IconName; href: string; tint: string }[];
+  /** when set, the composer submits `?q=<question>` to this URL */
+  action?: string;
+  footnote?: string;
 }) {
+  const Box = action ? "form" : "label";
   return (
     <section className="bz-stagger flex flex-col items-center text-center">
       <h1 className="bz-display max-w-[560px] text-[1.75rem] font-semibold leading-[1.15] sm:text-[2.15rem]">
         <TypeLines lines={title} />
       </h1>
-      <label className="bz-pane mt-5 flex w-full max-w-[720px] flex-col rounded-[26px] p-4 text-left">
+      <Box {...(action ? { action, method: "get" } : {})} className="bz-pane mt-5 flex w-full max-w-[720px] flex-col rounded-[26px] p-4 text-left">
         <TypingTextarea
+          name={action ? "q" : undefined}
           label="Ask Buzz AI"
           phrases={placeholder}
           className="w-full resize-none bg-transparent text-[0.9rem] font-semibold outline-none placeholder:text-[#1b1d45]/40"
@@ -27,18 +34,18 @@ export function PromptHero({
         <span className="mt-2 flex items-center justify-end sm:justify-between">
           <span className="hidden items-center gap-1.5 text-[#1b1d45]/45 sm:flex">
             <Icon name="plus" className="h-4 w-4" />
-            <span className="text-[0.7rem] font-bold">Answers come from live ERP data</span>
+            <span className="text-[0.7rem] font-bold">{footnote}</span>
           </span>
           <span className="flex items-center gap-2">
             <button type="button" aria-label="Voice input" className="grid h-10 w-10 place-items-center rounded-full bg-[#1b1d45]/[0.05] text-[var(--bz-violet)]">
               <Icon name="mic" className="h-[18px] w-[18px]" />
             </button>
-            <button type="button" aria-label="Send" className="bz-glow-btn grid h-10 w-10 place-items-center rounded-full text-[#fff]">
+            <button type={action ? "submit" : "button"} aria-label="Send" className="bz-glow-btn grid h-10 w-10 place-items-center rounded-full text-[#fff]">
               <Icon name="send" className="h-[18px] w-[18px]" />
             </button>
           </span>
         </span>
-      </label>
+      </Box>
       <div className="mt-3 flex max-w-[720px] flex-wrap justify-center gap-2">
         {chips.map((c) => (
           <Link key={c.label} href={c.href} className="bz-pane flex h-10 items-center gap-2 rounded-2xl px-3.5 text-[0.78rem] font-extrabold transition-transform hover:-translate-y-0.5">
