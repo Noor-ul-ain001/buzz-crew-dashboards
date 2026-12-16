@@ -50,9 +50,9 @@ export default async function CooAssistantPage({ searchParams }: PageProps<"/coo
   ].filter((g) => g.items.length);
 
   return (
-    <div className="grid gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_270px] xl:grid-cols-[minmax(0,1fr)_290px] 2xl:grid-cols-[250px_minmax(0,1fr)_300px] xl:gap-6">
+    <div className="grid gap-5 fit:h-full fit:min-h-0 lg:grid-cols-[minmax(0,1fr)_270px] xl:grid-cols-[minmax(0,1fr)_290px] 2xl:grid-cols-[250px_minmax(0,1fr)_300px] xl:gap-6">
       {/* conversation history */}
-      <aside className="hidden flex-col rounded-[26px] bg-[var(--bz-night-2)] p-4 lg:min-h-0 2xl:flex">
+      <aside className="hidden flex-col rounded-[26px] bg-[var(--bz-night-2)] p-4 fit:min-h-0 2xl:flex">
         <Link href="/coo/assistant" className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-[0.8rem] font-extrabold text-[var(--bz-ink)]">
           <Icon name="plus" className="h-4 w-4" /> New question
         </Link>
@@ -81,7 +81,7 @@ export default async function CooAssistantPage({ searchParams }: PageProps<"/coo
       <AssistantChat key={conversationId ?? `new-${q ?? ""}-${history.length}`} conversationId={conversationId} initial={initial} mode={mode} engine={activeModel()} suggestions={suggestions} autoAsk={conversationId ? undefined : q} />
 
       {/* access and guard rails */}
-      <aside className="flex flex-col gap-4 lg:min-h-0 lg:overflow-y-auto">
+      <aside className="flex flex-col gap-4 fit:min-h-0 fit:overflow-y-auto">
         <div className="rounded-[26px] bg-[var(--bz-night-2)] p-5">
           <p className="flex items-center gap-2 text-[0.9rem] font-extrabold">
             <Icon name="lock" className="h-4 w-4 text-[var(--bz-gold)]" /> What I can read

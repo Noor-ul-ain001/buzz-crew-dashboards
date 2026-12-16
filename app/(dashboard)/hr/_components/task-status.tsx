@@ -132,7 +132,7 @@ export function TaskStatusBoard({ tasks, people, initialQuery = "", initialPerso
   const setProgress = (id: number, value: number) => save({ id, progress: value });
 
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+    <div className="flex flex-col gap-4 fit:h-full fit:min-h-0">
       {/* header + filters */}
       <header className="bz-rise flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

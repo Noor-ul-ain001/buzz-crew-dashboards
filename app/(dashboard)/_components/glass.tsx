@@ -184,9 +184,9 @@ export function CtaCard({ icon, title, text, href }: { icon: IconName; title: st
 /** Centre column + right rail layout used by the two home pages. */
 export function HomeGrid({ children, rail }: { children: React.ReactNode; rail: React.ReactNode }) {
   return (
-    <div className="grid gap-5 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-6">
-      <div className="flex min-w-0 flex-col justify-center gap-6 lg:min-h-0">{children}</div>
-      <aside className="bz-stagger flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start lg:flex lg:min-h-0 lg:items-stretch">{rail}</aside>
+    <div className="grid gap-5 fit:h-full fit:min-h-0 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_310px] xl:gap-6">
+      <div className="flex min-w-0 flex-col justify-center gap-6 fit:min-h-0">{children}</div>
+      <aside className="bz-stagger flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start lg:flex fit:min-h-0 lg:items-stretch">{rail}</aside>
     </div>
   );
 }

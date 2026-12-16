@@ -12,7 +12,7 @@ export function LeaveReview({ v, area, focus }: { v: Viewer; area: "hr" | "coo";
   const t = today();
 
   return (
-    <div className="flex flex-col gap-5 lg:h-full lg:min-h-0 lg:overflow-y-auto [&>*]:shrink-0">
+    <div className="flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
         <h1 className="bz-display flex items-center gap-3 text-[1.8rem] font-semibold">
           <PageMark seed={7} />

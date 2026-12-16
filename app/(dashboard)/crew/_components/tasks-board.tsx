@@ -123,8 +123,8 @@ export function TasksBoard({ tasks, me }: { tasks: AssignedTask[]; me: Person })
     t.status === "todo" ? { label: "Start task", status: "doing" } : t.status === "doing" ? { label: "Send for review", status: "review" } : { label: "Mark as done", status: "done" };
 
   return (
-    <div className="grid gap-5 lg:h-full lg:min-h-0 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-6">
-      <section className="flex min-w-0 flex-col gap-4 lg:min-h-0">
+    <div className="grid gap-5 fit:h-full fit:min-h-0 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-6">
+      <section className="flex min-w-0 flex-col gap-4 fit:min-h-0">
         <header className="bz-rise flex flex-wrap items-center justify-between gap-3">
           <h1 className="bz-display flex items-center gap-3 text-[1.7rem] font-semibold">
             <PageMark seed={4} />
@@ -178,7 +178,7 @@ export function TasksBoard({ tasks, me }: { tasks: AssignedTask[]; me: Person })
         ) : null}
 
         {showBoard ? (
-          <div className="bz-stagger -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:min-h-0 lg:flex-1">
+          <div className="bz-stagger -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 fit:min-h-0 fit:flex-1">
             {columns.map((c) => {
               const colItems = visible.filter((t) => t.status === c.key);
               return (
@@ -222,7 +222,7 @@ export function TasksBoard({ tasks, me }: { tasks: AssignedTask[]; me: Person })
                     </form>
                   ) : null}
 
-                  <ul className="bz-stagger flex min-h-0 flex-col gap-2.5 lg:flex-1 lg:overflow-y-auto">
+                  <ul className="bz-stagger flex min-h-0 flex-col gap-2.5 fit:flex-1 fit:overflow-y-auto">
                     {colItems.map((t) => (
                       <TaskTile key={t.id} task={t} me={me} onOpen={() => setOpenId(t.id)} />
                     ))}
@@ -235,7 +235,7 @@ export function TasksBoard({ tasks, me }: { tasks: AssignedTask[]; me: Person })
             })}
           </div>
         ) : (
-          <ul className="bz-stagger flex min-w-0 flex-col gap-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <ul className="bz-stagger flex min-w-0 flex-col gap-2.5 fit:min-h-0 fit:flex-1 fit:overflow-y-auto">
             {visible.map((t) => (
               <TaskRow key={t.id} task={t} me={me} onOpen={() => setOpenId(t.id)} />
             ))}

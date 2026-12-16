@@ -94,9 +94,9 @@ export function AssignForm({ initialPerson, people, projects, openCounts, recent
     .sort((a, b) => b.open - a.open)
     .slice(0, 5);
   return (
-    <div className="grid gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-5">
+    <div className="grid gap-4 fit:h-full fit:min-h-0 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-5">
       {/* form */}
-      <section className="bz-crew-chat flex min-h-0 flex-col gap-4 overflow-hidden rounded-[28px] p-4 sm:p-5 lg:overflow-y-auto">
+      <section className="bz-crew-chat flex min-h-0 flex-col gap-4 overflow-hidden rounded-[28px] p-4 sm:p-5 fit:overflow-y-auto">
         <header className="bz-rise flex items-center justify-between gap-3">
           <div>
             <h1 className="bz-display flex items-center gap-3 text-[1.7rem] font-semibold text-[var(--bz-ink)]">
@@ -166,7 +166,7 @@ export function AssignForm({ initialPerson, people, projects, openCounts, recent
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
             <div>
               <label className={labelCls} htmlFor="hr-project">Project</label>
               <select id="hr-project" name="project" className={field} value={project} onChange={(e) => setProject(e.target.value)} disabled={!domain}>
@@ -182,7 +182,7 @@ export function AssignForm({ initialPerson, people, projects, openCounts, recent
               <label className={labelCls} htmlFor="hr-due">Due date</label>
               <input id="hr-due" name="due" type="date" className={field} value={due} onChange={(e) => setDue(e.target.value)} />
             </div>
-            <div>
+            <div className="sm:col-span-2 2xl:col-span-1">
               <span className={labelCls}>Priority</span>
               <div className="flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-white/90">
                 {priorities.map((p) => (
@@ -287,7 +287,7 @@ export function AssignForm({ initialPerson, people, projects, openCounts, recent
       </section>
 
       {/* side rail */}
-      <aside className="bz-stagger flex flex-col gap-3 lg:min-h-0">
+      <aside className="bz-stagger flex flex-col gap-3 fit:min-h-0">
         <section className="bz-pane rounded-[24px] p-4">
           <h2 className="flex items-center justify-between text-[0.85rem] font-extrabold">
             Recently assigned

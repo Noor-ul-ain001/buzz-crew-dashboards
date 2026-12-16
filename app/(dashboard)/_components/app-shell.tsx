@@ -54,8 +54,8 @@ export function AppShell({ variant, area, liveNotifications, roleLabel, home, na
 
 
   return (
-    <div className={`bz-${variant} bz-wash flex w-full p-2.5 text-[var(--bz-ink)] sm:p-4 lg:h-dvh lg:p-5`}>
-      <div className="bz-window flex w-full min-w-0 rounded-[30px] lg:min-h-0 lg:rounded-[36px]">
+    <div className={`bz-${variant} bz-wash flex w-full p-2.5 text-[var(--bz-ink)] sm:p-4 fit:h-dvh lg:p-5`}>
+      <div className="bz-window flex w-full min-w-0 rounded-[30px] fit:min-h-0 lg:rounded-[36px]">
         {/* sidebar */}
         <aside className="bz-hairline hidden w-[78px] shrink-0 flex-col border-r p-3 lg:flex xl:w-[248px] xl:p-4">
           <Link href={home} className="flex items-center justify-center gap-3 py-1 xl:justify-start xl:px-1">
@@ -99,7 +99,7 @@ export function AppShell({ variant, area, liveNotifications, roleLabel, home, na
         </aside>
 
         {/* top bar + page */}
-        <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col fit:min-h-0">
           <header className="flex flex-col gap-3 px-4 pt-4 lg:px-6 lg:pt-5">
             <div className="flex items-center gap-2.5">
               <Link href={home} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white shadow-sm lg:hidden">
@@ -119,7 +119,7 @@ export function AppShell({ variant, area, liveNotifications, roleLabel, home, na
             <MobileNav items={nav} home={home} />
           </header>
 
-          <div className="min-w-0 flex-1 px-4 pb-4 pt-4 lg:min-h-0 lg:px-6 lg:pb-6">{children}</div>
+          <div className="min-w-0 flex-1 px-4 pb-4 pt-4 fit:min-h-0 lg:px-6 lg:pb-6">{children}</div>
         </div>
       </div>
     </div>

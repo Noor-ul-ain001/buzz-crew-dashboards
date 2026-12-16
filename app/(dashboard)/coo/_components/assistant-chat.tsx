@@ -137,7 +137,7 @@ export function AssistantChat({
   }
 
   return (
-    <section aria-label="Conversation" className="relative flex min-h-[70vh] flex-col gap-4 overflow-hidden rounded-[30px] p-5 text-[var(--bz-ink)] lg:min-h-0 xl:p-6" style={{ background: assistantSurface }}>
+    <section aria-label="Conversation" className="relative flex min-h-[70vh] flex-col gap-4 overflow-hidden rounded-[30px] p-5 text-[var(--bz-ink)] md:min-h-[540px] fit:min-h-0 xl:p-6" style={{ background: assistantSurface }}>
       <AssistantIdentity
         base={base}
         mode={mode}

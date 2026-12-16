@@ -19,7 +19,7 @@ export default async function ReportPage({ params }: PageProps<"/coo/reports/[id
   const c = r.content;
 
   return (
-    <div className="bz-stagger flex flex-col gap-4 lg:h-full lg:min-h-0 lg:overflow-y-auto">
+    <div className="bz-stagger flex flex-col gap-4 fit:h-full fit:min-h-0 fit:overflow-y-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-[var(--bz-night-2)] px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h1 className="bz-display flex items-center gap-3 text-[1.5rem] font-semibold">

@@ -26,7 +26,7 @@ export function AccessPanel({ requests, people, departments, roles, viewerEmail 
   const run = (fn: () => Promise<ActionResult>) => startTransition(async () => setNote(await fn()));
 
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex flex-col gap-4 fit:h-full fit:min-h-0 fit:overflow-y-auto">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
         <h1 className="bz-display flex items-center gap-3 text-[1.8rem] font-semibold">
           <PageMark seed={17} />
