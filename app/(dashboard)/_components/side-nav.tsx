@@ -4,7 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icon";
 
-export type NavItem = { href: string; icon: IconName; label: string; badge?: string };
+export type NavItem = {
+  href: string;
+  icon: IconName;
+  label: string;
+  badge?: string;
+  /** shown in the notifications bell while there is a badge, e.g. "3 unread messages" */
+  notice?: string;
+};
 
 function useActive(home: string) {
   const pathname = usePathname();

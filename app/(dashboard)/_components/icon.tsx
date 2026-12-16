@@ -112,6 +112,7 @@ const paths = {
   ),
   check: <path d="m5 12 5 5 9-10" />,
   x: <path d="M6 6l12 12M18 6 6 18" />,
+  reply: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   briefcase: (
     <>
       <rect x="3" y="7" width="18" height="13" rx="3" />

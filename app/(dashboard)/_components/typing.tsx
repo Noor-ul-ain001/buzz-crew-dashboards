@@ -114,16 +114,42 @@ function useCyclingPlaceholder(phrases: string[]) {
   return text;
 }
 
-type FieldProps = { phrases: string[]; className?: string; label: string };
+type FieldProps = { phrases: string[]; className?: string; label: string; name?: string };
 
-export function TypingInput({ phrases, className, label }: FieldProps) {
+export function TypingInput({
+  phrases,
+  className,
+  label,
+  value,
+  onChange,
+  onKeyDown,
+}: FieldProps & {
+  value?: string;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+}) {
   const placeholder = useCyclingPlaceholder(phrases);
-  return <input type="text" aria-label={label} placeholder={placeholder} className={className} />;
+  return <input type="text" aria-label={label} placeholder={placeholder} className={className} value={value} onChange={onChange} onKeyDown={onKeyDown} />;
 }
 
-export function TypingTextarea({ phrases, className, label, rows = 2 }: FieldProps & { rows?: number }) {
+/** Enter submits the surrounding form; Shift+Enter adds a new line. */
+export function TypingTextarea({ phrases, className, label, name, rows = 2 }: FieldProps & { rows?: number }) {
   const placeholder = useCyclingPlaceholder(phrases);
-  return <textarea rows={rows} aria-label={label} placeholder={placeholder} className={className} />;
+  return (
+    <textarea
+      rows={rows}
+      name={name}
+      aria-label={label}
+      placeholder={placeholder}
+      className={className}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey && name && e.currentTarget.value.trim()) {
+          e.preventDefault();
+          e.currentTarget.form?.requestSubmit();
+        }
+      }}
+    />
+  );
 }
 
 /** Three bouncing dots, the "AI is typing" signal. */

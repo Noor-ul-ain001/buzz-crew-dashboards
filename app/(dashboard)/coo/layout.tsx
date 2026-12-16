@@ -1,46 +1,79 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { signOut } from "@/lib/auth/actions";
+import { pendingAccessCount } from "@/lib/auth/accounts";
+import { requireRole } from "@/lib/auth/viewer";
+import { listConversations } from "@/lib/ai/conversations";
+import { db } from "@/lib/erp/db";
+import { relativeDay } from "@/lib/erp/dates";
+import { unreadTotal } from "@/lib/erp/chat";
+import { myNotifications } from "@/lib/erp/notify";
+import { unacknowledgedReports } from "@/lib/erp/updates";
+import { pendingLeaveCount } from "@/lib/erp/leave";
 import { AppShell } from "../_components/app-shell";
 import { Icon } from "../_components/icon";
-import { people } from "../_components/people";
 import type { NavItem } from "../_components/side-nav";
+import { toPerson } from "./_components/erp-ui";
 
-const nav: NavItem[] = [
-  { href: "/coo", icon: "home", label: "Overview" },
-  { href: "/coo/assistant", icon: "sparkles", label: "AI Assistant" },
-  { href: "/coo/approvals", icon: "shield", label: "Alerts & Approvals", badge: "2" },
-  { href: "/coo/reports", icon: "report", label: "Reports" },
-  { href: "/coo/audit-log", icon: "log", label: "Audit log" },
-];
-
-const recent = [
-  { title: "Which projects are delayed?", meta: "Today", href: "/coo/assistant" },
-  { title: "Pending tasks by employee", meta: "Today", href: "/coo/assistant" },
-  { title: "Meetings booked this week", meta: "Yesterday", href: "/coo/assistant" },
-  { title: "Unpaid invoices over 30 days", meta: "Yesterday", href: "/coo/assistant" },
-  { title: "Late check-ins in Ops", meta: "2 days ago", href: "/coo/assistant" },
-];
-
-/** COO shell: company-wide navigation. */
+/** COO shell: company-wide navigation, live badges and recent questions. */
 export default function CooLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="bz-coo bz-wash grid min-h-dvh w-full place-items-center text-[0.85rem] font-bold text-[#1b1d45]/50">Loading your workspace…</div>}>
+      <CooShell>{children}</CooShell>
+    </Suspense>
+  );
+}
+
+async function CooShell({ children }: { children: React.ReactNode }) {
+  const v = await requireRole("coo");
+  const me = db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
+  const pending = (db().prepare("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number }).n;
+
+  const pendingAccess = pendingAccessCount();
+  const unread = unreadTotal(v);
+  const newReports = unacknowledgedReports(v);
+  const pendingLeave = pendingLeaveCount();
+  const nav: NavItem[] = [
+    { href: "/coo", icon: "home", label: "Overview" },
+    { href: "/coo/team", icon: "users", label: "Team today" },
+    { href: "/coo/updates", icon: "tasks", label: "Employee reports", badge: newReports ? String(newReports) : undefined, notice: `${newReports} employee report${newReports === 1 ? "" : "s"} to review` },
+    { href: "/coo/leave", icon: "calendar", label: "Leave", badge: pendingLeave ? String(pendingLeave) : undefined, notice: `${pendingLeave} leave request${pendingLeave === 1 ? "" : "s"} to review` },
+    { href: "/coo/messages", icon: "chat", label: "Messages", badge: unread ? String(unread) : undefined, notice: `${unread} unread message${unread === 1 ? "" : "s"}` },
+    { href: "/coo/business", icon: "wallet", label: "Business data" },
+    { href: "/coo/assistant", icon: "sparkles", label: "AI Assistant" },
+    { href: "/coo/approvals", icon: "shield", label: "Alerts & Approvals", badge: pending ? String(pending) : undefined, notice: `${pending} approval${pending === 1 ? "" : "s"} waiting` },
+    { href: "/coo/reports", icon: "report", label: "Reports" },
+    { href: "/coo/access", icon: "lock", label: "Access", badge: pendingAccess ? String(pendingAccess) : undefined, notice: `${pendingAccess} access request${pendingAccess === 1 ? "" : "s"} waiting` },
+    { href: "/coo/audit-log", icon: "log", label: "Audit log" },
+  ];
+
+  const recent = listConversations(v, 6).map((c) => ({ title: c.title, meta: relativeDay(c.updated_at), href: `/coo/assistant?c=${c.id}` }));
+
   return (
     <AppShell
       variant="coo"
+      area="coo"
+      liveNotifications={myNotifications(v)}
       roleLabel="COO workspace"
       home="/coo"
       nav={nav}
-      user={people.sara}
+      user={toPerson(me.name, me.avatar, me.job_title)}
       recentTitle="Recent questions"
-      recent={recent}
-      recentCta={{ label: "View all questions", href: "/coo/assistant" }}
+      recent={recent.length ? recent : [{ title: "Ask your first question", meta: "Buzz AI", href: "/coo/assistant" }]}
+      recentCta={{ label: "Ask Buzz AI", href: "/coo/assistant" }}
       searchPlaceholder="Search people, projects, invoices"
       action={
-        <button
-          type="button"
-          aria-label="New report"
-          className="bz-pane flex h-11 items-center gap-2 rounded-full px-3.5 text-[0.8rem] font-extrabold sm:px-4"
-        >
+        <Link href="/coo/reports" aria-label="New report" className="bz-pane flex h-11 items-center gap-2 rounded-full px-3.5 text-[0.8rem] font-extrabold sm:px-4">
           <Icon name="plus" className="h-4 w-4" />
           <span className="hidden sm:inline">New Report</span>
-        </button>
+        </Link>
+      }
+      profileAction={
+        <form action={signOut}>
+          <button type="submit" title="Sign out" aria-label="Sign out" className="bz-pane grid h-11 w-11 place-items-center rounded-full">
+            <Icon name="arrowRight" className="h-[18px] w-[18px]" />
+          </button>
+        </form>
       }
     >
       {children}
