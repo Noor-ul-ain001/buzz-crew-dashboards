@@ -7,10 +7,10 @@ import { passwordSignIn, type PasswordSignInState } from "@/lib/auth/actions";
 import { FacebookIcon, GitHubIcon, GoogleIcon } from "./decor";
 
 /*
- * The COO and HR sign in with the email and password set for them in the
- * environment (lib/auth/password.ts). Everyone else uses Google, GitHub or
- * Facebook: we only accept an email address the provider has verified, so
- * nobody can get in with an address they don't own.
+ * Everyone signs in with the email and password set for them in the
+ * environment (lib/auth/password.ts). Google, GitHub and Facebook also work
+ * once their keys are set: we only accept an email address the provider has
+ * verified, so nobody can get in with an address they don't own.
  */
 
 const providers = [
@@ -75,7 +75,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     <div className="flex flex-col">
       <p className="text-center text-[0.88rem] font-semibold leading-relaxed text-[var(--bz-muted)]">
         {mode === "sign-in"
-          ? "COO and HR: use your email and password. Crew: use the Google, GitHub or Facebook account with your work email."
+          ? "Sign in with the email and password you were given."
           : "Sign up with a verified email. HR approves new accounts before you can get in."}
       </p>
 
@@ -102,7 +102,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       </div>
 
       <p className="mt-4 text-center text-[0.74rem] font-semibold leading-relaxed text-[var(--bz-muted)]">
-        {mode === "sign-in" ? "Crew members: we only use your verified email address and name." : "We only use your verified email address and name. No passwords are stored."}
+        We only use your verified email address and name.
       </p>
 
       <p className="mt-4 text-center text-[0.9rem] font-semibold text-[var(--bz-muted)] sm:mt-6 sm:text-[0.98rem]">
@@ -117,7 +117,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
 
 const initial: PasswordSignInState = { error: null, email: "" };
 
-/** COO and HR: email + password. */
+/** Email + password (COO, HR and crew). */
 function PasswordForm() {
   const [state, action, busy] = useActionState(passwordSignIn, initial);
   const field =
@@ -125,7 +125,6 @@ function PasswordForm() {
   return (
     <>
       <form action={action} className="mt-5 flex flex-col gap-3">
-        <p className="text-center text-[0.74rem] font-extrabold uppercase tracking-wider text-[var(--bz-muted)]">COO &amp; HR</p>
         <label className="sr-only" htmlFor="bz-email">
           Email
         </label>
@@ -143,7 +142,7 @@ function PasswordForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-      <p className="mt-5 text-center text-[0.74rem] font-extrabold uppercase tracking-wider text-[var(--bz-muted)]">Crew</p>
+      <p className="mt-5 text-center text-[0.74rem] font-extrabold uppercase tracking-wider text-[var(--bz-muted)]">or</p>
     </>
   );
 }

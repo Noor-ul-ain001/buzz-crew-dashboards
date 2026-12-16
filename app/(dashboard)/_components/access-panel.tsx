@@ -33,7 +33,7 @@ export function AccessPanel({ requests, people, departments, roles, viewerEmail 
           Access
         </h1>
         <p className="text-[0.75rem] font-semibold text-[var(--bz-muted)]">
-          People sign in with Google, GitHub or Facebook. Only emails the provider has verified are accepted. Link each new sign-in to an employee before they can get in.
+          Employees sign in with the email and password in CREW_LOGINS (env vars). Google, GitHub or Facebook sign-ins from unknown emails wait here until you link them to an employee.
         </p>
       </header>
 

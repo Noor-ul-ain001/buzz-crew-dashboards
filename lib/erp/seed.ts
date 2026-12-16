@@ -41,7 +41,7 @@ const staff: Seed[] = [
 
 const ID = Object.fromEntries(staff.map((s, i) => [s.key, i + 1])) as Record<string, number>;
 
-/** Every employee signs in with their own email; see the README for the demo passwords. */
+/** Placeholder email for each seeded account; the part before "@" is also how CREW_LOGINS finds the employee. */
 export const emailFor = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@buzzcrew.example`;
 
 export function seed(db: DatabaseSync) {

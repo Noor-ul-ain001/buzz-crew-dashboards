@@ -6,16 +6,19 @@ import type { SignInUser } from "./accounts";
 import type { Role } from "./token";
 
 /**
- * Email + password sign-in for the two staff accounts, the COO and HR.
- * Their credentials live only in the environment (.env.local, never committed):
+ * Email + password sign-in. Credentials live only in the environment
+ * (.env.local / Vercel env vars, never committed):
  *
  *   COO_EMAIL / COO_PASSWORD
  *   HR_EMAIL  / HR_PASSWORD
+ *   CREW_LOGINS = email:password,email:password,...   (employees)
+ *
+ * An employee login is matched to their account by the part before the "@":
+ * samreen@anything.com is the employee seeded as samreen@buzzcrew.example
+ * (see emailFor() in lib/erp/seed.ts). Once linked, the account keeps that email.
  *
  * Nothing is stored in the database except the email, which is linked to the
- * COO / HR account on a successful sign-in. Changing the env vars and
- * restarting the server changes the login. Everyone else signs in with
- * Google, GitHub or Facebook.
+ * account on a successful sign-in. Google, GitHub and Facebook still work too.
  */
 
 type StaffRole = Extract<Role, "coo" | "hr">;
@@ -29,7 +32,16 @@ function staffCreds(role: StaffRole): { email: string; password: string } | null
   return email && password ? { email, password } : null;
 }
 
-export const passwordSignInEnabled = () => staffCreds("coo") !== null || staffCreds("hr") !== null;
+/** Employee logins from CREW_LOGINS ("email:password" pairs, comma-separated). */
+function crewCreds(): { email: string; password: string }[] {
+  return (process.env.CREW_LOGINS ?? "")
+    .split(",")
+    .map((pair) => {
+      const i = pair.indexOf(":");
+      return i < 0 ? null : { email: norm(pair.slice(0, i)), password: pair.slice(i + 1).trim() };
+    })
+    .filter((c): c is { email: string; password: string } => !!c && c.email.includes("@") && c.password.length > 0);
+}
 
 /** Constant-time string comparison (hashing first makes the lengths equal). */
 const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -48,12 +60,16 @@ export function passwordLogin(rawEmail: string, password: string): PasswordLogin
   const f = fails.get(email);
   if (f && f.until > now) return { kind: "locked", minutes: Math.ceil((f.until - now) / 60_000) };
 
-  let role: StaffRole | null = null;
+  let role: Role | null = null;
   for (const r of ["coo", "hr"] as const) {
     const c = staffCreds(r);
     // Compare both fields every time so a wrong email takes as long as a wrong password.
     const ok = c !== null && same(email, c.email) && same(password, c.password);
     if (ok) role = r;
+  }
+  for (const c of crewCreds()) {
+    const ok = same(email, c.email) && same(password, c.password);
+    if (ok && !role) role = "employee";
   }
 
   if (!role) {
@@ -64,7 +80,7 @@ export function passwordLogin(rawEmail: string, password: string): PasswordLogin
   }
   fails.delete(email);
 
-  const user = linkStaffAccount(role, email);
+  const user = role === "employee" ? linkCrewAccount(email) : linkStaffAccount(role, email);
   return user ? { kind: "ok", user } : { kind: "invalid" };
 }
 
@@ -93,5 +109,32 @@ function linkStaffAccount(role: StaffRole, email: string): SignInUser | null {
     audit({ actor: "system", action: `Linked ${email} to the ${role.toUpperCase()} account (password sign-in)`, scopes: ["people"], outcome: "executed" });
   }
   const u = find();
+  return u ? { ...u } : null;
+}
+
+/** Finds the employee account for a crew login: already linked to this email, else the seeded placeholder. */
+function linkCrewAccount(email: string): SignInUser | null {
+  const q = (e: string) =>
+    db()
+      .prepare(
+        `SELECT u.id, u.employee_id, u.role, e.name, u.email FROM users u JOIN employees e ON e.id = u.employee_id
+         WHERE lower(u.email) = ? AND u.role = 'employee' AND e.status != 'left'`,
+      )
+      .get(e) as SignInUser | undefined;
+
+  const linked = q(email);
+  if (linked) return { ...linked };
+  const placeholder = q(`${email.split("@")[0]}@buzzcrew.example`);
+  if (!placeholder) {
+    console.error(`[auth] CREW_LOGINS has ${email}, but no unlinked employee account matches "${email.split("@")[0]}".`);
+    return null;
+  }
+  if (db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email)) return null; // email belongs to a COO / HR account
+  tx(() => {
+    db().prepare("UPDATE users SET email = ? WHERE id = ?").run(email, placeholder.id);
+    db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(email, placeholder.employee_id);
+  });
+  audit({ actor: "system", action: `Linked ${email} to ${placeholder.name}'s account (password sign-in)`, scopes: ["people"], outcome: "executed" });
+  const u = q(email);
   return u ? { ...u } : null;
 }
