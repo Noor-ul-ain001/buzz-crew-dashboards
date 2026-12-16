@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { configuredProviders } from "@/lib/auth/oauth";
+import { homeFor } from "@/lib/auth/token";
+import { getViewer } from "@/lib/auth/viewer";
 import { AuthForm, type AuthQuery } from "../_components/auth-form";
 import { AuthScene } from "../_components/auth-scene";
 
@@ -23,5 +25,7 @@ async function Form({ searchParams }: { searchParams: PageProps<"/sign-in">["sea
   const q = await searchParams;
   const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : null);
   const query: AuthQuery = { error: one("error"), provider: one("provider"), notice: one("notice"), email: one("email") };
-  return <AuthForm mode="sign-in" providers={configuredProviders()} query={query} />;
+  const v = await getViewer();
+  const current = v ? { name: v.name, role: v.role.toUpperCase() === "EMPLOYEE" ? "Crew" : v.role.toUpperCase(), home: homeFor(v.role) } : null;
+  return <AuthForm mode="sign-in" providers={configuredProviders()} query={query} current={current} />;
 }

@@ -88,7 +88,9 @@ function Pending({ email }: { email: string | null }) {
 
 export type AuthQuery = { error: string | null; provider: string | null; notice: string | null; email: string | null };
 
-export function AuthForm({ mode, providers, query }: { mode: "sign-in" | "sign-up"; providers: string[]; query: AuthQuery }) {
+export type CurrentUser = { name: string; role: string; home: string } | null;
+
+export function AuthForm({ mode, providers, query, current }: { mode: "sign-in" | "sign-up"; providers: string[]; query: AuthQuery; current: CurrentUser }) {
   const error = message(query.error, query.provider);
   const social = allProviders.filter((p) => providers.includes(p.id));
 
@@ -96,6 +98,15 @@ export function AuthForm({ mode, providers, query }: { mode: "sign-in" | "sign-u
 
   return (
     <div className="flex flex-col">
+      {current ? (
+        <div className="mb-3 rounded-2xl bg-[var(--bz-violet)]/[0.06] px-4 py-2.5 text-center text-[0.82rem] font-semibold text-[var(--bz-violet)]">
+          You&apos;re signed in as <b>{current.name}</b> ({current.role}).{" "}
+          <Link href={current.home} className="font-extrabold text-[var(--bz-plum)] hover:underline">
+            Go to your dashboard
+          </Link>
+          <span className="block text-[0.74rem] text-[var(--bz-muted)]">{mode === "sign-in" ? "Or sign in below as someone else." : "Signing up won't sign you out."}</span>
+        </div>
+      ) : null}
       {error ? <Alert>{error}</Alert> : null}
 
       {mode === "sign-in" ? <SignInForm /> : <SignUpForm />}

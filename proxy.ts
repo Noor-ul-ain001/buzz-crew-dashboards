@@ -21,7 +21,7 @@ export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const session = verifySession(req.cookies.get(SESSION_COOKIE)?.value);
 
-  if ((pathname === "/sign-in" || pathname === "/sign-up") && session) return NextResponse.redirect(new URL(homeFor(session.role), req.url));
+  // /sign-in and /sign-up stay reachable while signed in, so you can switch accounts (the page says who you are).
 
   const area = areas.find(([p]) => pathname === p || pathname.startsWith(`${p}/`));
   if (!area) return NextResponse.next();
@@ -37,5 +37,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/sign-in", "/sign-up", "/coo/:path*", "/hr/:path*", "/crew/:path*", "/api/coo/:path*", "/api/hr/:path*", "/api/crew/:path*"],
+  matcher: ["/coo/:path*", "/hr/:path*", "/crew/:path*", "/api/coo/:path*", "/api/hr/:path*", "/api/crew/:path*"],
 };
