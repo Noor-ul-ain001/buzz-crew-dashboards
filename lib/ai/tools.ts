@@ -9,6 +9,7 @@ import * as q from "../erp/queries";
 import { listReports, REPORT_KINDS, reportLabel } from "../erp/updates";
 import { listLeads } from "../erp/business";
 import { runReadonlySql, SCHEMA_GUIDE } from "./sql";
+import { officeTime } from "../erp/dates";
 
 /**
  * The assistant's tools. Each maps onto the ERP data layer, declares the
@@ -32,7 +33,7 @@ const tool = <S extends z.ZodTypeAny>(d: ToolDef<S>) => d;
 
 /** ISO timestamp -> local 'YYYY-MM-DD HH:MM' (the office's time zone). */
 const localStamp = (at: string) => {
-  const d = new Date(at);
+  const d = officeTime(at);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };

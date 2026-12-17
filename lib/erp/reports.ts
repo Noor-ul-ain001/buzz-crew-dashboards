@@ -3,7 +3,7 @@ import { assertCan, type Viewer } from "./access";
 import { listApprovals } from "./approvals";
 import { audit, AI_NAME } from "./audit";
 import { db } from "./db";
-import { addDays, fmtMonth, iso, monthEnd, parse, today, todayDate } from "./dates";
+import { addDays, fmtMonth, iso, monthEnd, officeDay, officeTime, parse, today, todayDate } from "./dates";
 import { recommend, smartAlerts } from "./intelligence";
 import { allLeave } from "./leave";
 import { listReports as listWorkReports, reportLabel, type WorkReport } from "./updates";
@@ -58,7 +58,7 @@ const sign = (n: number | null) => (n == null ? "n/a" : `${n > 0 ? "+" : ""}${n}
 
 /** Employee reports sent since a date (inclusive, local time). */
 async function reportsSince(v: Viewer, from: string): Promise<WorkReport[]> {
-  return (await listWorkReports(v, 500)).filter((r) => iso(new Date(r.at)) >= from);
+  return (await listWorkReports(v, 500)).filter((r) => officeDay(r.at) >= from);
 }
 
 const clip = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -115,12 +115,12 @@ async function buildDaily(v: Viewer): Promise<Omit<Report, "id" | "created_at" |
         {
           heading: "Employee reports today",
           columns: ["Time", "Employee", "Type", "Report", "Task", "Seen"],
-          rows: sent.map((r) => [new Date(r.at).toTimeString().slice(0, 5), r.person.name, reportLabel[r.kind], clip(r.body), r.task?.title ?? "", r.ack ? `by ${r.ack.by}` : "not yet"]),
+          rows: sent.map((r) => [officeTime(r.at).toTimeString().slice(0, 5), r.person.name, reportLabel[r.kind], clip(r.body), r.task?.title ?? "", r.ack ? `by ${r.ack.by}` : "not yet"]),
         },
         {
           heading: "Unanswered blockers and issues",
           columns: ["Reported", "Employee", "Department", "Type", "Report"],
-          rows: openBlockers.map((r) => [iso(new Date(r.at)), r.person.name, r.person.department, reportLabel[r.kind], clip(r.body)]),
+          rows: openBlockers.map((r) => [officeDay(r.at), r.person.name, r.person.department, reportLabel[r.kind], clip(r.body)]),
         },
         {
           heading: "On leave (today and next 7 days)",
@@ -310,7 +310,7 @@ export function reportMarkdown(r: Report): string {
 export function isDue(kind: ReportKind, last: Report | null): boolean {
   const t = todayDate();
   if (!last) return true;
-  const made = parse(last.created_at.slice(0, 10));
+  const made = parse(last.created_at);
   if (kind === "daily") return iso(made) < iso(t);
   if (kind === "weekly") return t.getDay() === 1 ? iso(made) < iso(t) : (t.getTime() - made.getTime()) / 86_400_000 >= 7;
   return made.getMonth() !== t.getMonth() || made.getFullYear() !== t.getFullYear();

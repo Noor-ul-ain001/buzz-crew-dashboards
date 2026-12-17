@@ -4,6 +4,7 @@ import { signOut } from "@/lib/auth/actions";
 import { pendingAccessCount } from "@/lib/auth/accounts";
 import { pendingLeaveCount } from "@/lib/erp/leave";
 import { requireRole } from "@/lib/auth/viewer";
+import { searchRecords } from "@/lib/erp/search";
 import { db } from "@/lib/erp/db";
 import { today } from "@/lib/erp/dates";
 import { listWork, workSummary } from "@/lib/erp/work";
@@ -74,7 +75,8 @@ async function HrShell({ children }: { children: React.ReactNode }) {
       recentTitle="Due soon"
       recent={recent}
       recentCta={{ label: "View all tasks", href: "/hr/tasks" }}
-      searchPlaceholder="Search people or tasks"
+      searchRecords={await searchRecords(v)}
+      searchPlaceholder="Search people, projects, tasks"
       action={
         <Link
           href="/hr/assign"

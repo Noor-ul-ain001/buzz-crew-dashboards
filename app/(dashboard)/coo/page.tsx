@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth/viewer";
 import { aiConfigured } from "@/lib/ai/client";
 import { listApprovals } from "@/lib/erp/approvals";
 import { refreshRecommendations, runScheduled } from "@/lib/erp/automation";
-import { fmtTime, relativeDay } from "@/lib/erp/dates";
+import { fmtTime, officeTime, relativeDay } from "@/lib/erp/dates";
 import { latestReport } from "@/lib/erp/reports";
 import { companySnapshot } from "@/lib/erp/queries";
 import { AvatarChip } from "../_components/avatar";
@@ -38,7 +38,7 @@ export default async function CooOverviewPage() {
   const approvals = await listApprovals(v, { status: "pending" });
   const daily = await latestReport(v, "daily");
   const first = v.name.split(" ")[0];
-  const hour = new Date().getHours();
+  const hour = officeTime().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const mtd = snap.revenue.month_to_date;
 

@@ -28,6 +28,8 @@ type ShellProps = {
   /** main call to action in the top bar */
   action: React.ReactNode;
   searchPlaceholder: string;
+  /** people, projects, tasks... the search can find (see lib/erp/search.ts) */
+  searchRecords?: SearchItem[];
   /** optional control after the avatar, e.g. a sign-out button */
   profileAction?: React.ReactNode;
   children: React.ReactNode;
@@ -38,12 +40,13 @@ type ShellProps = {
  * Sidebar (menu + recent list) on the left, search top bar, then the page.
  * On lg+ it fills the viewport; below lg the menu becomes chips.
  */
-export function AppShell({ variant, area, liveNotifications, roleLabel, home, nav, user, recentTitle, recent, recentCta, action, searchPlaceholder, profileAction, children }: ShellProps) {
+export function AppShell({ variant, area, liveNotifications, roleLabel, home, nav, user, recentTitle, recent, recentCta, action, searchPlaceholder, searchRecords = [], profileAction, children }: ShellProps) {
   const assistantHref = nav.find((n) => n.icon === "sparkles")?.href;
 
   const searchItems: SearchItem[] = [
     ...nav.map((n) => ({ label: n.label, sub: n.href, href: n.href, icon: n.icon })),
     ...recent.map((r) => ({ label: r.title, sub: r.meta, href: r.href })),
+    ...searchRecords.map((r) => ({ ...r, record: true })),
     ...(assistantHref ? [{ label: "Ask Buzz AI", sub: "Answer from your records", href: assistantHref, icon: "sparkles" as const }] : []),
   ];
 

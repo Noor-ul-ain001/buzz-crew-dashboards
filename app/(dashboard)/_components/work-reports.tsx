@@ -6,6 +6,7 @@ import { toPerson } from "../coo/_components/erp-ui";
 import { acknowledgeReportAction, type Area } from "../report-actions";
 import { AvatarChip } from "./avatar";
 import { Icon, type IconName } from "./icon";
+import { officeTime } from "@/lib/erp/dates";
 
 /* Work reports: the HR / COO review board and the employee's own history. */
 
@@ -17,8 +18,8 @@ export const kindMeta: Record<ReportKind, { label: string; icon: IconName; chip:
 };
 
 function when(at: string) {
-  const d = new Date(at);
-  const t = new Date();
+  const d = officeTime(at);
+  const t = officeTime();
   const y = new Date(t);
   y.setDate(t.getDate() - 1);
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

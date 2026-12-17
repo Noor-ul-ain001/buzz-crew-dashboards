@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icon";
 import { Overlay } from "./overlay";
 
-export type SearchItem = { label: string; sub?: string; href: string; icon?: IconName };
+/** `record`: a person, project, invoice... listed only once the query matches it, not in the empty palette. */
+export type SearchItem = { label: string; sub?: string; href: string; icon?: IconName; record?: boolean };
 
 /**
- * Top-bar search: the field opens a ⌘K palette that filters nav items and
- * recent pages. A question with no match is sent to the AI assistant.
+ * Top-bar search: the field opens a ⌘K palette that filters nav items, recent
+ * pages and records (people, projects, invoices, tasks...). A question with no match is sent to the AI assistant.
  */
 export function SearchCommand({ placeholder, askHref, items }: { placeholder: string; askHref?: string; items: SearchItem[] }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +35,7 @@ export function SearchCommand({ placeholder, askHref, items }: { placeholder: st
   }, [open]);
 
   const query = q.trim().toLowerCase();
-  const matches = (query ? items.filter((i) => i.label.toLowerCase().includes(query) || i.sub?.toLowerCase().includes(query)) : items).slice(0, 7);
+  const matches = (query ? items.filter((i) => i.label.toLowerCase().includes(query) || i.sub?.toLowerCase().includes(query)) : items.filter((i) => !i.record)).slice(0, 8);
 
   function go(href: string) {
     setOpen(false);

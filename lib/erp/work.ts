@@ -2,7 +2,7 @@ import "server-only";
 import { db, tx } from "./db";
 import { AccessDenied, assertCan, ownOnly, type Viewer } from "./access";
 import { audit } from "./audit";
-import { addDays, iso, today, todayDate } from "./dates";
+import { addDays, iso, officeDay, officeTime, today, todayDate } from "./dates";
 
 /**
  * The day-to-day work loop between HR, employees and the COO:
@@ -71,7 +71,7 @@ function toTask(r: Row): WorkTask {
   };
 }
 
-function nowHHMM(d = new Date()) {
+function nowHHMM(d = officeTime()) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -376,7 +376,12 @@ export async function completionsByDay(v: Viewer, days = 12): Promise<number[]> 
   const end = todayDate();
   const start = iso(addDays(end, -(days - 1)));
   const rows = await db()
-    .prepare("SELECT substr(completed_at, 1, 10) AS day, COUNT(*) AS n FROM tasks WHERE status = 'done' AND completed_at >= ? AND (?::text IS NULL OR assignee_id = ?) GROUP BY day")
-    .all(start, own, own) as { day: string; n: number }[];
-  return Array.from({ length: days }, (_, i) => rows.find((r) => r.day === iso(addDays(start, i)))?.n ?? 0);
+    .prepare("SELECT completed_at FROM tasks WHERE status = 'done' AND completed_at >= ? AND (?::text IS NULL OR assignee_id = ?)")
+    .all(iso(addDays(start, -1)), own, own) as { completed_at: string }[];
+  const perDay = new Map<string, number>();
+  for (const r of rows) {
+    const day = r.completed_at.includes("T") ? officeDay(r.completed_at) : r.completed_at.slice(0, 10);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  }
+  return Array.from({ length: days }, (_, i) => perDay.get(iso(addDays(start, i))) ?? 0);
 }

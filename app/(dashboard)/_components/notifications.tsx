@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppNotification } from "@/lib/erp/notify";
 import { notificationsState, readNotifications, type Area } from "../report-actions";
 import { Icon, type IconName } from "./icon";
+import { TIME_ZONE } from "@/lib/erp/dates";
 
 export type Notification = { id: string; icon: IconName; title: string; meta: string; href: string; unread?: boolean };
 
@@ -19,7 +20,7 @@ function ago(at: string) {
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
   if (h < 24) return `${h} h ago`;
-  return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TIME_ZONE });
 }
 
 function iconFor(n: AppNotification): IconName {
