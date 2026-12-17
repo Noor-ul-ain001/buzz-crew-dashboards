@@ -28,14 +28,14 @@ export default function HrLayout({ children }: { children: React.ReactNode }) {
 
 async function HrShell({ children }: { children: React.ReactNode }) {
   const v = await requireRole("hr");
-  const me = db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
-  const sum = workSummary(v);
+  const me = await db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
+  const sum = await workSummary(v);
   const t = today();
 
-  const pendingAccess = pendingAccessCount();
-  const pendingLeave = pendingLeaveCount();
-  const unread = unreadTotal(v);
-  const newReports = unacknowledgedReports(v);
+  const pendingAccess = await pendingAccessCount();
+  const pendingLeave = await pendingLeaveCount();
+  const unread = await unreadTotal(v);
+  const newReports = await unacknowledgedReports(v);
   const nav: NavItem[] = [
     { href: "/hr", icon: "home", label: "HR Desk" },
     { href: "/hr/assign", icon: "plus", label: "Assign Tasks" },
@@ -52,7 +52,7 @@ async function HrShell({ children }: { children: React.ReactNode }) {
   ];
 
   /** Recent = open tasks closest to their due date; each deep-links into a filtered board. */
-  const recent = listWork(v, { limit: 60 })
+  const recent = (await listWork(v, { limit: 60 }))
     .filter((x) => x.status !== "done")
     .slice(0, 5)
     .map((x) => toAssignedTask(x, t))
@@ -66,7 +66,7 @@ async function HrShell({ children }: { children: React.ReactNode }) {
     <AppShell
       variant="crew"
       area="hr"
-      liveNotifications={myNotifications(v)}
+      liveNotifications={await myNotifications(v)}
       roleLabel="HR workspace"
       home="/hr"
       nav={nav}

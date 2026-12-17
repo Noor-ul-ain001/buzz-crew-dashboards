@@ -24,10 +24,10 @@ async function ReportsView({ searchParams }: { searchParams: Promise<Record<stri
   const v = await requireRole("employee");
   const sp = await searchParams;
   const num = (k: string) => Number(Array.isArray(sp[k]) ? sp[k][0] : sp[k]) || undefined;
-  const tasks = listWork(v)
+  const tasks = (await listWork(v))
     .filter((t) => t.status !== "done")
     .map((t) => ({ id: t.id, title: t.title, progress: t.progress }));
-  const mine = listReports(v, 50);
+  const mine = await listReports(v, 50);
   const reviewed = mine.filter((r) => r.ack).length;
 
   return (

@@ -5,8 +5,8 @@ import { LeaveHistory } from "./leave-history";
 import { PageMark } from "./low-poly";
 
 /** Leave approvals for HR and the COO: pending first, then recent decisions. */
-export function LeaveReview({ v, area, focus }: { v: Viewer; area: "hr" | "coo"; focus?: number }) {
-  const all = allLeave(v);
+export async function LeaveReview({ v, area, focus }: { v: Viewer; area: "hr" | "coo"; focus?: number }) {
+  const all = await allLeave(v);
   const pending = all.filter((r) => r.status === "pending");
   const decided = all.filter((r) => r.status !== "pending");
   const t = today();
@@ -19,12 +19,12 @@ export function LeaveReview({ v, area, focus }: { v: Viewer; area: "hr" | "coo";
           Leave
         </h1>
         <p className="text-[0.75rem] font-semibold text-[var(--bz-muted)]">
-          {pending.length} waiting for a decision · {onLeaveToday()} off today. New requests pop up here as they arrive; approved days show as leave in attendance.
+          {pending.length} waiting for a decision · {await onLeaveToday()} off today. New requests pop up here as they arrive; approved days show as leave in attendance.
         </p>
       </header>
       <section className="bz-pane rounded-[24px] p-5">
         <h2 className="text-[0.95rem] font-extrabold">Waiting for approval</h2>
-        <LeaveHistory requests={pending} mode="review" today={t} area={area} context={leaveContext(v, pending)} focus={focus} />
+        <LeaveHistory requests={pending} mode="review" today={t} area={area} context={await leaveContext(v, pending)} focus={focus} />
       </section>
       <section className="bz-lift rounded-[24px] bg-white p-5">
         <h2 className="text-[0.95rem] font-extrabold">Recent decisions</h2>

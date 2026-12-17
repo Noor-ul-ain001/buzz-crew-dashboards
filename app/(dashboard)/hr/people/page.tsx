@@ -12,6 +12,6 @@ export const metadata: Metadata = {
 export default async function HrPeoplePage() {
   const v = await requireRole("hr");
   const t = today();
-  const attendance = Object.fromEntries(teamToday(v).map((d) => [d.person.id, d.status]));
-  return <PeopleBoard people={assignablePeople(v).map(toStaff)} tasks={listWork(v).map((x) => toAssignedTask(x, t))} attendance={attendance} />;
+  const attendance = Object.fromEntries((await teamToday(v)).map((d) => [d.person.id, d.status]));
+  return <PeopleBoard people={(await assignablePeople(v)).map(toStaff)} tasks={(await listWork(v)).map((x) => toAssignedTask(x, t))} attendance={attendance} />;
 }

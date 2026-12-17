@@ -22,7 +22,7 @@ export async function assignTaskAction(_prev: ActionResult, form: FormData): Pro
   try {
     const domain = String(form.get("domain") ?? "").trim();
     if (!domain) throw new Error("Pick the domain first.");
-    const created = assignTask(v, {
+    const created = await assignTask(v, {
       domain,
       title: String(form.get("title") ?? ""),
       details: String(form.get("details") ?? ""),
@@ -43,8 +43,8 @@ export async function assignTaskAction(_prev: ActionResult, form: FormData): Pro
 export async function addMyTaskAction(title: string, status: TaskStatus = "todo"): Promise<ActionResult> {
   const v = await requireRole("employee", "hr", "coo");
   try {
-    const [t] = assignTask(v, { title, assigneeIds: [v.employeeId], priority: "Normal" });
-    if (status !== "todo") updateTask(v, t.id, { status });
+    const [t] = await assignTask(v, { title, assigneeIds: [v.employeeId], priority: "Normal" });
+    if (status !== "todo") await updateTask(v, t.id, { status });
     refresh();
     return { ok: true };
   } catch (e) {
@@ -56,7 +56,7 @@ export async function addMyTaskAction(title: string, status: TaskStatus = "todo"
 export async function updateTaskAction(id: number, patch: { status?: TaskStatus; progress?: number }): Promise<ActionResult> {
   const v = await requireRole("employee", "hr", "coo");
   try {
-    updateTask(v, id, patch);
+    await updateTask(v, id, patch);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -76,9 +76,9 @@ const returnedMsg = (c: LeaveChange) =>
 export async function checkInAction(): Promise<ActionResult> {
   const v = await requireRole("employee", "hr");
   try {
-    const onLeave = leaveToday(v);
-    const change = onLeave ? cancelLeave(v, onLeave.id) : null;
-    checkIn(v);
+    const onLeave = await leaveToday(v);
+    const change = onLeave ? await cancelLeave(v, onLeave.id) : null;
+    await checkIn(v);
     refresh();
     return { ok: true, message: change ? returnedMsg(change) : undefined };
   } catch (e) {
@@ -89,7 +89,7 @@ export async function checkInAction(): Promise<ActionResult> {
 export async function checkOutAction(): Promise<ActionResult> {
   const v = await requireRole("employee", "hr");
   try {
-    checkOut(v);
+    await checkOut(v);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -108,12 +108,12 @@ export async function approveAccessAction(_prev: ActionResult, form: FormData): 
     const link = String(form.get("link") ?? "");
     const message =
       link === "new"
-        ? approveAccess(v, {
+        ? await approveAccess(v, {
             requestId,
             role,
             newEmployee: { name: String(form.get("name") ?? ""), title: String(form.get("title") ?? ""), department: String(form.get("department") ?? "") },
           })
-        : approveAccess(v, { requestId, role, employeeId: Number(link) });
+        : await approveAccess(v, { requestId, role, employeeId: Number(link) });
     refresh();
     return { ok: true, message };
   } catch (e) {
@@ -124,7 +124,7 @@ export async function approveAccessAction(_prev: ActionResult, form: FormData): 
 export async function declineAccessAction(requestId: number): Promise<ActionResult> {
   const v = await requireRole("hr", "coo");
   try {
-    const message = declineAccess(v, requestId);
+    const message = await declineAccess(v, requestId);
     refresh();
     return { ok: true, message };
   } catch (e) {
@@ -135,7 +135,7 @@ export async function declineAccessAction(requestId: number): Promise<ActionResu
 export async function revokeAccessAction(employeeId: number): Promise<ActionResult> {
   const v = await requireRole("hr", "coo");
   try {
-    const message = revokeAccess(v, employeeId);
+    const message = await revokeAccess(v, employeeId);
     refresh();
     return { ok: true, message };
   } catch (e) {
@@ -148,7 +148,7 @@ export async function revokeAccessAction(employeeId: number): Promise<ActionResu
 export async function requestLeaveAction(_prev: ActionResult, form: FormData): Promise<ActionResult> {
   const v = await requireRole("employee", "hr");
   try {
-    const r = requestLeave(v, { type: String(form.get("type") ?? ""), start: String(form.get("start") ?? ""), end: String(form.get("end") ?? ""), reason: String(form.get("reason") ?? "") });
+    const r = await requestLeave(v, { type: String(form.get("type") ?? ""), start: String(form.get("start") ?? ""), end: String(form.get("end") ?? ""), reason: String(form.get("reason") ?? "") });
     refresh();
     return { ok: true, message: `Sent: ${r.days} ${r.days === 1 ? "day" : "days"} of ${r.type} leave. HR will review it.` };
   } catch (e) {
@@ -159,7 +159,7 @@ export async function requestLeaveAction(_prev: ActionResult, form: FormData): P
 export async function cancelLeaveAction(id: number): Promise<ActionResult> {
   const v = await requireRole("employee", "hr");
   try {
-    const change = cancelLeave(v, id);
+    const change = await cancelLeave(v, id);
     refresh();
     return { ok: true, message: returnedMsg(change) };
   } catch (e) {
@@ -171,7 +171,7 @@ export async function cancelLeaveAction(id: number): Promise<ActionResult> {
 export async function decideLeaveAction(area: "hr" | "coo", id: number, decision: "approved" | "declined", note?: string): Promise<ActionResult> {
   const v = await requireRole(area === "coo" ? "coo" : "hr");
   try {
-    const message = decideLeave(v, id, decision === "approved" ? "approved" : "declined", note);
+    const message = await decideLeave(v, id, decision === "approved" ? "approved" : "declined", note);
     refresh();
     return { ok: true, message };
   } catch (e) {

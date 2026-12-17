@@ -37,20 +37,20 @@ async function BusinessView({ searchParams }: { searchParams: Promise<Record<str
   const t = today();
 
   let body: React.ReactNode;
-  if (tab === "leads") body = <LeadsBoard leads={listLeads(v)} area="coo" people={salesPeople(v)} today={t} />;
+  if (tab === "leads") body = <LeadsBoard leads={await listLeads(v)} area="coo" people={await salesPeople(v)} today={t} />;
   else if (tab === "projects")
     body = (
       <ProjectsBoard
-        projects={listProjects(v)}
+        projects={await listProjects(v)}
         area="coo"
-        owners={assignablePeople(v).map((p) => ({ id: p.id, name: p.name, department: p.department }))}
-        clients={clientNames(v)}
+        owners={(await assignablePeople(v)).map((p) => ({ id: p.id, name: p.name, department: p.department }))}
+        clients={await clientNames(v)}
         today={t}
       />
     );
-  else if (tab === "clients") body = <ClientsBoard clients={listClients(v)} />;
-  else if (tab === "invoices") body = <InvoicesBoard invoices={listInvoices(v)} clients={clientNames(v)} projects={listProjects(v).map((p) => ({ id: p.id, name: p.name }))} today={t} />;
-  else body = <SalariesBoard rows={salaryList(v)} />;
+  else if (tab === "clients") body = <ClientsBoard clients={await listClients(v)} />;
+  else if (tab === "invoices") body = <InvoicesBoard invoices={await listInvoices(v)} clients={await clientNames(v)} projects={(await listProjects(v)).map((p) => ({ id: p.id, name: p.name }))} today={t} />;
+  else body = <SalariesBoard rows={await salaryList(v)} />;
 
   return (
     <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">

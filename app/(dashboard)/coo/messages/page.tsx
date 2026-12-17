@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/viewer";
 import { chatPeople } from "@/lib/erp/chat";
-import { chatState } from "../../chat-actions";
+import { initialChat } from "../../chat-actions";
 import { MessagesPanel } from "../../_components/messages-panel";
 
 export const metadata: Metadata = {
   title: "Messages · The Buzz Crew",
 };
 
-export default async function CooMessagesPage() {
+export default async function CooMessagesPage({ searchParams }: PageProps<"/coo/messages">) {
   const v = await requireRole("coo");
-  return <MessagesPanel area="coo" initial={await chatState("coo", null)} people={chatPeople(v)} />;
+  const sp = await searchParams;
+  const to = Number(Array.isArray(sp.to) ? sp.to[0] : sp.to) || null;
+  return <MessagesPanel area="coo" initial={await initialChat("coo", to)} people={await chatPeople(v)} />;
 }

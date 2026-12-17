@@ -37,17 +37,17 @@ export default async function CrewAttendancePage() {
   const t = today();
   const ms = monthStart(t0);
   const me = monthEnd(t0);
-  const month = myAttendance(v, iso(ms), iso(me));
-  const recentRows = myAttendance(v, iso(addDays(t0, -14)), iso(addDays(t0, -1)))
+  const month = await myAttendance(v, iso(ms), iso(me));
+  const recentRows = (await myAttendance(v, iso(addDays(t0, -14)), iso(addDays(t0, -1))))
     .slice(-5)
     .reverse();
-  const state = toCheckState(myToday(v));
+  const state = toCheckState(await myToday(v));
 
   const worked = month.filter((d) => d.date <= t && d.status !== "leave");
   const attended = worked.filter((d) => d.check_in);
   const late = month.filter((d) => d.status === "late").length;
   const avgIn = attended.length ? hm(Math.round(attended.reduce((a, d) => a + toMin(d.check_in!), 0) / attended.length)) : "—";
-  const lastWeek = myAttendance(v, iso(addDays(t0, -7)), iso(addDays(t0, -1)));
+  const lastWeek = await myAttendance(v, iso(addDays(t0, -7)), iso(addDays(t0, -1)));
   const hours = Math.round(lastWeek.reduce((a, d) => a + (d.check_in && d.check_out ? Math.max(0, toMin(d.check_out) - toMin(d.check_in)) : 0), 0) / 60);
 
   const stats: { label: string; value: string; icon: IconName; tone: string }[] = [

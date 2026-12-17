@@ -18,15 +18,15 @@ import { today } from "./dates";
 
 let running: Promise<unknown> | null = null;
 
-export function recommendationsDue() {
-  return lastRun("recommendations_run") !== today();
+export async function recommendationsDue() {
+  return await lastRun("recommendations_run") !== today();
 }
 
-export function refreshRecommendations(v: Viewer) {
-  if (!recommendationsDue()) return;
-  const r = recommend(v);
-  markRun("recommendations_run");
-  audit({ actor: "ai", viewer: v, action: `Refreshed recommendations (${r.insights.length} insights, ${r.filed} new proposals)`, scopes: ["tasks", "sales", "finance", "workflows"], outcome: "read" });
+export async function refreshRecommendations(v: Viewer) {
+  if (!await recommendationsDue()) return;
+  const r = await recommend(v);
+  await markRun("recommendations_run");
+  await audit({ actor: "ai", viewer: v, action: `Refreshed recommendations (${r.insights.length} insights, ${r.filed} new proposals)`, scopes: ["tasks", "sales", "finance", "workflows"], outcome: "read" });
 }
 
 export async function runScheduled(v: Viewer): Promise<{ reports: { kind: ReportKind; id: number }[] }> {
@@ -35,10 +35,10 @@ export async function runScheduled(v: Viewer): Promise<{ reports: { kind: Report
     return { reports: [] };
   }
   const job = (async () => {
-    refreshRecommendations(v);
+    await refreshRecommendations(v);
     const made: { kind: ReportKind; id: number }[] = [];
     for (const kind of ["daily", "weekly", "monthly"] as ReportKind[]) {
-      if (isDue(kind, latestReport(v, kind))) made.push({ kind, id: await generateReport(v, kind, { scheduled: true }) });
+      if (isDue(kind, await latestReport(v, kind))) made.push({ kind, id: await generateReport(v, kind, { scheduled: true }) });
     }
     return { reports: made };
   })();
@@ -51,8 +51,8 @@ export async function runScheduled(v: Viewer): Promise<{ reports: { kind: Report
 }
 
 /** The account scheduled jobs run as: the first COO user. */
-export function systemViewer(): Viewer | null {
-  const u = db()
+export async function systemViewer(): Promise<Viewer | null> {
+  const u = await db()
     .prepare("SELECT u.id, u.email, u.employee_id, e.name FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.role = 'coo' ORDER BY u.id LIMIT 1")
     .get() as { id: number; email: string; employee_id: number; name: string } | undefined;
   return u ? { userId: u.id, employeeId: u.employee_id, role: "coo", name: u.name, email: u.email } : null;

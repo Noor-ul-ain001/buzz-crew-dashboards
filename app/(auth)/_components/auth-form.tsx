@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { passwordSignIn, passwordSignUp, type PasswordSignInState, type SignUpState } from "@/lib/auth/actions";
+import { passwordSignIn, passwordSignUp, saveDetails, type DetailsState, type PasswordSignInState, type SignUpState } from "@/lib/auth/actions";
 import { FacebookIcon, GitHubIcon, GoogleIcon } from "./decor";
 
 /*
- * Sign-in: email + password (lib/auth/password.ts). Sign-up: name, email and a
- * password, saved as an access request that HR or the COO approves.
+ * Sign-in: email + password (lib/auth/password.ts). Sign-up: who you are (name,
+ * position, department) plus email and password, saved as an access request the
+ * COO (or HR) approves. After a Google sign-up the same details are asked next.
  * Google, GitHub and Facebook buttons only show once their keys are set; we
  * only accept an email address the provider has verified.
  */
@@ -56,10 +57,59 @@ function Alert({ children }: { children: React.ReactNode }) {
 
 function Input({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="sr-only">{label}</span>
       <input {...props} placeholder={label} className={field} />
     </label>
+  );
+}
+
+/** Name, position, department and a line about yourself: what the COO sees before approving. */
+function AboutFields({ departments, v }: { departments: string[]; v: { name: string; job_title: string; department: string; about: string } }) {
+  return (
+    <>
+      <Input label="Full name" name="name" autoComplete="name" required maxLength={80} defaultValue={v.name} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input label="Position, e.g. Designer" name="job_title" autoComplete="organization-title" required maxLength={80} defaultValue={v.job_title} />
+        <label className="block min-w-0">
+          <span className="sr-only">Department</span>
+          <select name="department" required defaultValue={v.department} className={`${field} appearance-none ${v.department ? "" : "text-[var(--bz-muted)]"}`}>
+            <option value="" disabled>
+              Department
+            </option>
+            {departments.map((d) => (
+              <option key={d} value={d} className="text-[var(--bz-violet)]">
+                {d}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <Input label="A line about you (optional)" name="about" maxLength={300} defaultValue={v.about} />
+    </>
+  );
+}
+
+export type PendingRequest = { email: string; name: string; job_title: string; department: string; about: string };
+
+/** Straight after a Google sign-up: tell the COO who you are. */
+function AboutYou({ request, departments }: { request: PendingRequest; departments: string[] }) {
+  const [state, action, busy] = useActionState<DetailsState, FormData>(saveDetails, { error: null, saved: false });
+  if (state.saved) return <Pending email={request.email} />;
+  return (
+    <div className="flex flex-col">
+      <h2 className="bz-display text-center text-[1.35rem] font-semibold text-[var(--bz-violet)]">Tell us who you are</h2>
+      <p className="mb-3 mt-1 text-center text-[0.84rem] font-semibold leading-relaxed text-[var(--bz-muted)]">
+        Signed up as <b className="text-[var(--bz-plum)]">{request.email}</b>. The COO checks these details before letting you in.
+      </p>
+      <form action={action} className="flex flex-col gap-3">
+        <AboutFields departments={departments} v={request} />
+        {state.error ? <Alert>{state.error}</Alert> : null}
+        <button type="submit" disabled={busy} className={submit}>
+          {busy ? "Sending…" : request.job_title ? "Update my request" : "Send my request"}
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -77,7 +127,7 @@ function Pending({ email }: { email: string | null }) {
             We&apos;ve got your request for <b className="text-[var(--bz-plum)]">{email}</b>.{" "}
           </>
         ) : null}
-        HR will link you to your employee profile. Once they approve it, sign in with the same email and password.
+        The COO will review who you are and approve your account. Once they do, sign in the same way you signed up.
       </p>
       <Link href="/sign-in" className="bz-button bz-display mt-5 grid h-[50px] w-full place-items-center rounded-full text-[1.1rem] font-semibold text-white">
         Back to sign in
@@ -90,11 +140,25 @@ export type AuthQuery = { error: string | null; provider: string | null; notice:
 
 export type CurrentUser = { name: string; role: string; home: string } | null;
 
-export function AuthForm({ mode, providers, query, current }: { mode: "sign-in" | "sign-up"; providers: string[]; query: AuthQuery; current: CurrentUser }) {
+export function AuthForm({
+  mode,
+  providers,
+  query,
+  current,
+  departments = [],
+  request = null,
+}: {
+  mode: "sign-in" | "sign-up";
+  providers: string[];
+  query: AuthQuery;
+  current: CurrentUser;
+  departments?: string[];
+  request?: PendingRequest | null;
+}) {
   const error = message(query.error, query.provider);
   const social = allProviders.filter((p) => providers.includes(p.id));
 
-  if (query.notice === "pending") return <Pending email={query.email} />;
+  if (query.notice === "pending") return request && departments.length ? <AboutYou request={request} departments={departments} /> : <Pending email={query.email} />;
 
   return (
     <div className="flex flex-col">
@@ -109,7 +173,7 @@ export function AuthForm({ mode, providers, query, current }: { mode: "sign-in" 
       ) : null}
       {error ? <Alert>{error}</Alert> : null}
 
-      {mode === "sign-in" ? <SignInForm /> : <SignUpForm />}
+      {mode === "sign-in" ? <SignInForm /> : <SignUpForm departments={departments} />}
 
       {social.length > 0 ? (
         <>
@@ -156,14 +220,14 @@ function SignInForm() {
   );
 }
 
-const signUpStart: SignUpState = { error: null, done: false, name: "", email: "" };
+const signUpStart: SignUpState = { error: null, done: false, name: "", email: "", job_title: "", department: "", about: "" };
 
-function SignUpForm() {
+function SignUpForm({ departments }: { departments: string[] }) {
   const [state, action, busy] = useActionState(passwordSignUp, signUpStart);
   if (state.done) return <Pending email={state.email} />;
   return (
     <form action={action} className="mt-1 flex flex-col gap-3">
-      <Input label="Full name" name="name" autoComplete="name" required maxLength={80} defaultValue={state.name} />
+      <AboutFields key={state.error ?? ""} departments={departments} v={state} />
       <Input label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
       <Input label="Password (8+ characters)" name="password" type="password" autoComplete="new-password" required minLength={8} />
       <Input label="Confirm password" name="confirm" type="password" autoComplete="new-password" required minLength={8} />
@@ -171,7 +235,7 @@ function SignUpForm() {
       <button type="submit" disabled={busy} className={submit}>
         {busy ? "Sending…" : "Request access"}
       </button>
-      <p className="text-center text-[0.74rem] font-semibold leading-relaxed text-[var(--bz-muted)]">HR approves new accounts before you can sign in.</p>
+      <p className="text-center text-[0.74rem] font-semibold leading-relaxed text-[var(--bz-muted)]">The COO approves new accounts before you can sign in. Signing up with Google? You&apos;ll add these details next.</p>
     </form>
   );
 }

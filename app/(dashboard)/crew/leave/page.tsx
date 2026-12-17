@@ -30,8 +30,8 @@ async function LeaveView({ searchParams }: { searchParams: Promise<Record<string
   const v = await requireRole("employee");
   const sp = await searchParams;
   const focus = Number(Array.isArray(sp.l) ? sp.l[0] : sp.l) || undefined;
-  const bal = balances(v.employeeId);
-  const history = myLeave(v);
+  const bal = await balances(v.employeeId);
+  const history = await myLeave(v);
   const year = today().slice(0, 4);
 
   return (

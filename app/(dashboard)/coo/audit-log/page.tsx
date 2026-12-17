@@ -66,7 +66,7 @@ export default async function CooAuditLogPage({ searchParams }: PageProps<"/coo/
   const sp = await searchParams;
   const filter = (filters.find((f) => f.id === sp.filter)?.id ?? "all") as AuditFilter;
   const page = Math.max(1, Number(sp.page) || 1);
-  const { rows, total } = listAudit(filter, PER_PAGE, (page - 1) * PER_PAGE);
+  const { rows, total } = await listAudit(filter, PER_PAGE, (page - 1) * PER_PAGE);
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const href = (f: AuditFilter, p = 1) => `/coo/audit-log?filter=${f}${p > 1 ? `&page=${p}` : ""}`;
 

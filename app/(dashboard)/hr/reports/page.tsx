@@ -21,5 +21,5 @@ async function ReportsView({ searchParams }: { searchParams: Promise<Record<stri
   const v = await requireRole("hr");
   const sp = await searchParams;
   const r = Number(Array.isArray(sp.r) ? sp.r[0] : sp.r) || undefined;
-  return <ReportsBoard area="hr" reports={listReports(v)} focus={r} />;
+  return <ReportsBoard area="hr" reports={await listReports(v)} focus={r} />;
 }

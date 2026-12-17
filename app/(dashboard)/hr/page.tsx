@@ -23,10 +23,10 @@ const chips = [
 export default async function HrDeskPage() {
   const v = await requireRole("hr");
   const t = today();
-  const tasks = listWork(v).map((x) => toAssignedTask(x, t));
-  const sum = workSummary(v);
-  const team = teamToday(v);
-  const activity = recentActivity(v, 6);
+  const tasks = (await listWork(v)).map((x) => toAssignedTask(x, t));
+  const sum = await workSummary(v);
+  const team = await teamToday(v);
+  const activity = await recentActivity(v, 6);
   const dueToday = tasks.filter((x) => x.dueToday);
   const checkedIn = team.filter((x) => x.check_in).length;
   const notIn = team.filter((x) => x.status === "not_in");
@@ -81,7 +81,7 @@ export default async function HrDeskPage() {
                 { label: "In progress", value: String(sum.in_progress) },
                 { label: "Completed", value: String(sum.done_7d) },
               ]}
-              points={completionsByDay(v)}
+              points={await completionsByDay(v)}
             />
           </div>
           <div className="lg:mt-auto">

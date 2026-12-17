@@ -21,7 +21,7 @@ export default function CrewLeadsPage() {
 /** Client acquisition and lead generation: their own pipeline, meetings included. */
 async function LeadsView() {
   const v = await requireRole("employee");
-  const sales = isSalesPerson(v.employeeId);
+  const sales = await isSalesPerson(v.employeeId);
   return (
     <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
@@ -34,7 +34,7 @@ async function LeadsView() {
         </p>
       </header>
       {sales ? (
-        <LeadsBoard leads={listLeads(v)} area="crew" today={today()} />
+        <LeadsBoard leads={await listLeads(v)} area="crew" today={today()} />
       ) : (
         <p className="rounded-[24px] bg-white p-5 text-[0.82rem] font-semibold text-[var(--bz-muted)]">Leads are handled by Client Acquisition and Lead Generation. Your work is on the Tasks page.</p>
       )}

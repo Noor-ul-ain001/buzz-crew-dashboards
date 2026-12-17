@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { db, tx } from "../erp/db";
 import { audit } from "../erp/audit";
-import type { SignInUser } from "./accounts";
+import { notifyAccessRequest, type RequestDetails, type SignInUser } from "./accounts";
 import type { Role } from "./token";
 
 /**
@@ -61,15 +61,15 @@ const fails = (g.__bzLoginFails ??= new Map());
  * because each process may have its own database (on Vercel every instance has a fresh copy in /tmp):
  * a sign-in on one instance must still be recognised on the others.
  */
-export function syncEnvLogins() {
+export async function syncEnvLogins() {
   const sig = JSON.stringify([staffCreds("coo")?.email, staffCreds("hr")?.email, crewCreds().map((c) => c.email)]);
   const gs = globalThis as { __bzLoginSync?: string };
   if (gs.__bzLoginSync === sig) return;
   for (const r of ["coo", "hr"] as const) {
     const c = staffCreds(r);
-    if (c) linkStaffAccount(r, c.email);
+    if (c) await linkStaffAccount(r, c.email);
   }
-  for (const c of crewCreds()) linkCrewAccount(c.email);
+  for (const c of crewCreds()) await linkCrewAccount(c.email);
   gs.__bzLoginSync = sig;
 }
 
@@ -97,7 +97,7 @@ export type PasswordLogin =
   | { kind: "pending" }
   | { kind: "declined" };
 
-export function passwordLogin(rawEmail: string, password: string): PasswordLogin {
+export async function passwordLogin(rawEmail: string, password: string): Promise<PasswordLogin> {
   const email = norm(rawEmail);
   const now = Date.now();
   const f = fails.get(email);
@@ -117,80 +117,80 @@ export function passwordLogin(rawEmail: string, password: string): PasswordLogin
 
   if (!role) {
     // Not an env login: someone who signed up with a password.
-    const stored = storedLogin(email, password);
+    const stored = await storedLogin(email, password);
     if (stored) {
       fails.delete(email);
       return stored;
     }
     const n = f && f.until !== 0 ? 1 : (f?.n ?? 0) + 1; // an expired lock starts the count again
     fails.set(email, { n, until: n >= MAX_FAILS ? now + LOCK_MS : 0 });
-    if (n >= MAX_FAILS) audit({ actor: "system", action: `Password sign-in locked for ${email} after ${n} failed attempts`, scopes: ["people"], outcome: "declined" });
+    if (n >= MAX_FAILS) await audit({ actor: "system", action: `Password sign-in locked for ${email} after ${n} failed attempts`, scopes: ["people"], outcome: "declined" });
     return { kind: "invalid" };
   }
   fails.delete(email);
 
-  const user = role === "employee" ? linkCrewAccount(email) : linkStaffAccount(role, email);
+  const user = role === "employee" ? await linkCrewAccount(email) : await linkStaffAccount(role, email);
   return user ? { kind: "ok", user } : { kind: "invalid" };
 }
 
 /** Points the COO / HR account at the configured email (first sign-in, or after the env var changed). */
-function linkStaffAccount(role: StaffRole, email: string): SignInUser | null {
-  const find = () =>
-    db()
+async function linkStaffAccount(role: StaffRole, email: string): Promise<SignInUser | null> {
+  const find = async () =>
+    await db()
       .prepare(
         `SELECT u.id, u.employee_id, u.role, e.name, u.email FROM users u JOIN employees e ON e.id = u.employee_id
          WHERE u.role = ? AND e.status != 'left' ORDER BY lower(u.email) = ? DESC, u.id LIMIT 1`,
       )
       .get(role, email) as SignInUser | undefined;
 
-  const account = find();
+  const account = await find();
   if (!account) return null;
   if (norm(account.email) !== email) {
-    const taken = db().prepare("SELECT id FROM users WHERE lower(email) = ? AND id != ?").get(email, account.id);
+    const taken = await db().prepare("SELECT id FROM users WHERE lower(email) = ? AND id != ?").get(email, account.id);
     if (taken) {
       console.error(`[auth] ${role.toUpperCase()}_EMAIL ${email} already belongs to another account; not linking it.`);
       return null;
     }
-    tx(() => {
-      db().prepare("UPDATE users SET email = ? WHERE id = ?").run(email, account.id);
-      db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(email, account.employee_id);
+    await tx(async () => {
+      await db().prepare("UPDATE users SET email = ? WHERE id = ?").run(email, account.id);
+      await db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(email, account.employee_id);
     });
-    audit({ actor: "system", action: `Linked ${email} to the ${role.toUpperCase()} account (password sign-in)`, scopes: ["people"], outcome: "executed" });
+    await audit({ actor: "system", action: `Linked ${email} to the ${role.toUpperCase()} account (password sign-in)`, scopes: ["people"], outcome: "executed" });
   }
-  const u = find();
+  const u = await find();
   return u ? { ...u } : null;
 }
 
 /** Finds the employee account for a crew login: already linked to this email, else the seeded placeholder. */
-function linkCrewAccount(email: string): SignInUser | null {
-  const q = (e: string) =>
-    db()
+async function linkCrewAccount(email: string): Promise<SignInUser | null> {
+  const q = async (e: string) =>
+    await db()
       .prepare(
         `SELECT u.id, u.employee_id, u.role, e.name, u.email FROM users u JOIN employees e ON e.id = u.employee_id
          WHERE lower(u.email) = ? AND u.role = 'employee' AND e.status != 'left'`,
       )
       .get(e) as SignInUser | undefined;
 
-  const linked = q(email);
+  const linked = await q(email);
   if (linked) return { ...linked };
-  const placeholder = q(`${email.split("@")[0]}@buzzcrew.example`);
+  const placeholder = await q(`${email.split("@")[0]}@buzzcrew.example`);
   if (!placeholder) {
     console.error(`[auth] CREW_LOGINS has ${email}, but no unlinked employee account matches "${email.split("@")[0]}".`);
     return null;
   }
-  if (db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email)) return null; // email belongs to a COO / HR account
-  tx(() => {
-    db().prepare("UPDATE users SET email = ? WHERE id = ?").run(email, placeholder.id);
-    db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(email, placeholder.employee_id);
+  if (await db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email)) return null; // email belongs to a COO / HR account
+  await tx(async () => {
+    await db().prepare("UPDATE users SET email = ? WHERE id = ?").run(email, placeholder.id);
+    await db().prepare("UPDATE employees SET email = ? WHERE id = ?").run(email, placeholder.employee_id);
   });
-  audit({ actor: "system", action: `Linked ${email} to ${placeholder.name}'s account (password sign-in)`, scopes: ["people"], outcome: "executed" });
-  const u = q(email);
+  await audit({ actor: "system", action: `Linked ${email} to ${placeholder.name}'s account (password sign-in)`, scopes: ["people"], outcome: "executed" });
+  const u = await q(email);
   return u ? { ...u } : null;
 }
 
 /** A password saved at sign-up: an approved account, or a request still waiting for HR. */
-function storedLogin(email: string, password: string): PasswordLogin | null {
-  const user = db()
+async function storedLogin(email: string, password: string): Promise<PasswordLogin | null> {
+  const user = await db()
     .prepare(
       `SELECT u.id, u.employee_id, u.role, e.name, u.email, u.password_hash FROM users u JOIN employees e ON e.id = u.employee_id
        WHERE lower(u.email) = ? AND u.password_hash != '' AND e.status != 'left'`,
@@ -200,7 +200,7 @@ function storedLogin(email: string, password: string): PasswordLogin | null {
     if (!checkPassword(password, user.password_hash)) return null;
     return { kind: "ok", user: { id: user.id, employee_id: user.employee_id, role: user.role, name: user.name, email: user.email } };
   }
-  const req = db().prepare("SELECT status, password_hash FROM access_requests WHERE email = ? AND password_hash != ''").get(email) as
+  const req = await db().prepare("SELECT status, password_hash FROM access_requests WHERE email = ? AND password_hash != ''").get(email) as
     | { status: string; password_hash: string }
     | undefined;
   if (!checkPassword(password, req?.password_hash ?? DUMMY_HASH) || !req) return null;
@@ -210,17 +210,21 @@ function storedLogin(email: string, password: string): PasswordLogin | null {
 export type SignUpResult = { kind: "requested" } | { kind: "exists" } | { kind: "already_requested" };
 
 /** Saves a sign-up as an access request for HR / the COO to approve. */
-export function signUpWithPassword(name: string, rawEmail: string, password: string): SignUpResult {
+export async function signUpWithPassword(d: RequestDetails, rawEmail: string, password: string): Promise<SignUpResult> {
+  const name = d.name;
   const email = norm(rawEmail);
   const taken =
-    db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email) ||
+    await db().prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(email) ||
     [staffCreds("coo"), staffCreds("hr"), ...crewCreds()].some((c) => c?.email === email);
   if (taken) return { kind: "exists" };
-  if (db().prepare("SELECT 1 FROM access_requests WHERE email = ?").get(email)) return { kind: "already_requested" };
+  if (await db().prepare("SELECT 1 FROM access_requests WHERE email = ?").get(email)) return { kind: "already_requested" };
   const now = new Date().toISOString();
-  db()
-    .prepare("INSERT INTO access_requests (email, name, provider, status, created_at, last_seen_at, password_hash) VALUES (?, ?, 'password', 'pending', ?, ?, ?)")
-    .run(email, name, now, now, hashPassword(password));
-  audit({ actor: "system", action: `Access requested by ${name} (${email}) with a password`, scopes: ["people"], outcome: "proposed" });
+  await db()
+    .prepare(
+      "INSERT INTO access_requests (email, name, provider, status, created_at, last_seen_at, password_hash, job_title, department, about) VALUES (?, ?, 'password', 'pending', ?, ?, ?, ?, ?, ?)",
+    )
+    .run(email, name, now, now, hashPassword(password), d.job_title, d.department, d.about || null);
+  await audit({ actor: "system", action: `Access requested by ${name} (${email}) with a password`, scopes: ["people"], outcome: "proposed" });
+  await notifyAccessRequest(name, email, "password", `${d.job_title}, ${d.department}`);
   return { kind: "requested" };
 }

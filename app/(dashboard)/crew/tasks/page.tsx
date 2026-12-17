@@ -14,6 +14,6 @@ export const metadata: Metadata = {
 export default async function CrewTasksPage() {
   const v = await requireRole("employee");
   const t = today();
-  const me = db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
-  return <TasksBoard tasks={listWork(v).map((x) => toAssignedTask(x, t))} me={toPerson(me.name, me.avatar, me.job_title)} />;
+  const me = await db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
+  return <TasksBoard tasks={(await listWork(v)).map((x) => toAssignedTask(x, t))} me={toPerson(me.name, me.avatar, me.job_title)} />;
 }

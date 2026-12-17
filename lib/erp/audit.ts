@@ -24,7 +24,7 @@ export type AuditEntry = {
 
 export const AI_NAME = "Buzz AI";
 
-export function audit(e: {
+export async function audit(e: {
   actor: ActorType;
   viewer?: Viewer | null;
   action: string;
@@ -33,7 +33,7 @@ export function audit(e: {
   detail?: unknown;
 }) {
   const name = e.actor === "ai" ? AI_NAME : e.actor === "user" ? (e.viewer?.name ?? "Unknown") : "System";
-  db()
+  await db()
     .prepare("INSERT INTO audit_log (at, actor_type, actor_name, user_id, action, data_scopes, outcome, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(
       new Date().toISOString(),
@@ -49,7 +49,7 @@ export function audit(e: {
 
 export type AuditFilter = "all" | "ai" | "approvals" | "access";
 
-export function listAudit(filter: AuditFilter = "all", limit = 200, offset = 0): { rows: AuditEntry[]; total: number } {
+export async function listAudit(filter: AuditFilter = "all", limit = 200, offset = 0): Promise<{ rows: AuditEntry[]; total: number }> {
   const where =
     filter === "ai"
       ? "actor_type = 'ai'"
@@ -58,7 +58,7 @@ export function listAudit(filter: AuditFilter = "all", limit = 200, offset = 0):
         : filter === "access"
           ? "outcome IN ('read','denied')"
           : "1=1";
-  const rows = db().prepare(`SELECT * FROM audit_log WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(limit, offset) as AuditEntry[];
-  const total = (db().prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE ${where}`).get() as { n: number }).n;
+  const rows = await db().prepare(`SELECT * FROM audit_log WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(limit, offset) as AuditEntry[];
+  const total = (await db().prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE ${where}`).get() as { n: number }).n;
   return { rows, total };
 }

@@ -32,9 +32,9 @@ export default async function CooAssistantPage({ searchParams }: PageProps<"/coo
   const c = Number(Array.isArray(sp.c) ? sp.c[0] : sp.c) || null;
   const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.trim() || undefined;
 
-  const history = listConversations(v, 30);
+  const history = await listConversations(v, 30);
   const initial: InitialMessage[] = c
-    ? chatMessages(v, c).map((m) =>
+    ? (await chatMessages(v, c)).map((m) =>
         m.display.kind === "user"
           ? { role: "user", text: m.display.text }
           : { role: "assistant", text: m.display.text, mode: m.display.mode, sources: m.display.sources, approvals: m.display.approvals },

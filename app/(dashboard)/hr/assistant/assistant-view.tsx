@@ -16,7 +16,7 @@ export default async function AssistantView({ searchParams }: { searchParams: Pr
   const c = Number(Array.isArray(sp.c) ? sp.c[0] : sp.c) || null;
   const v = await requireRole("hr");
   const initial: InitialMessage[] = c
-    ? chatMessages(v, c).map((m) =>
+    ? (await chatMessages(v, c)).map((m) =>
         m.display.kind === "user"
           ? { role: "user", text: m.display.text }
           : { role: "assistant", text: m.display.text, mode: m.display.mode, sources: m.display.sources, approvals: m.display.approvals },

@@ -19,7 +19,7 @@ export async function submitReportAction(_prev: ActionResult, form: FormData): P
   try {
     const task = Number(form.get("task")) || null;
     const raw = form.get("progress");
-    const r = submitReport(v, {
+    const r = await submitReport(v, {
       kind: String(form.get("kind") ?? ""),
       body: String(form.get("body") ?? ""),
       taskId: task,
@@ -37,7 +37,7 @@ export async function acknowledgeReportAction(area: Area, id: number, note: stri
   if (area === "crew") return { ok: false, error: "Only HR and the COO can acknowledge reports." };
   const v = await viewer(area);
   try {
-    acknowledgeReport(v, id, note);
+    await acknowledgeReport(v, id, note);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -52,5 +52,5 @@ export async function notificationsState(area: Area): Promise<AppNotification[]>
 
 /** Marks notifications read: the given ids, or all of them. */
 export async function readNotifications(area: Area, ids?: number[]): Promise<void> {
-  markNotificationsRead(await viewer(area), ids);
+  await markNotificationsRead(await viewer(area), ids);
 }

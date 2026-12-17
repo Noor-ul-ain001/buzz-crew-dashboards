@@ -15,7 +15,7 @@ export async function decideAction(_prev: DecisionState, form: FormData): Promis
   const decision = form.get("decision") === "approved" ? "approved" : "declined";
   const note = String(form.get("note") ?? "").trim() || undefined;
   try {
-    const r = decide(v, id, decision, note);
+    const r = await decide(v, id, decision, note);
     refresh();
     return { result: r.result };
   } catch (e) {

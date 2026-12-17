@@ -57,24 +57,24 @@ const pkr = (n: number) => (n >= 1_000_000 ? `PKR ${(n / 1_000_000).toFixed(2)}M
 const sign = (n: number | null) => (n == null ? "n/a" : `${n > 0 ? "+" : ""}${n}%`);
 
 /** Employee reports sent since a date (inclusive, local time). */
-function reportsSince(v: Viewer, from: string): WorkReport[] {
-  return listWorkReports(v, 500).filter((r) => iso(new Date(r.at)) >= from);
+async function reportsSince(v: Viewer, from: string): Promise<WorkReport[]> {
+  return (await listWorkReports(v, 500)).filter((r) => iso(new Date(r.at)) >= from);
 }
 
 const clip = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-function buildDaily(v: Viewer): Omit<Report, "id" | "created_at" | "created_by" | "narrative"> {
+async function buildDaily(v: Viewer): Promise<Omit<Report, "id" | "created_at" | "created_by" | "narrative">> {
   const t = today();
-  const sent = reportsSince(v, t);
-  const openBlockers = listWorkReports(v, 500).filter((r) => (r.kind === "blocker" || r.kind === "issue") && !r.ack);
-  const off = allLeave(v, 300).filter((r) => r.status === "approved" && r.end_date >= t && r.start_date <= iso(addDays(todayDate(), 6)));
-  const snap = companySnapshot(v);
-  const alerts = smartAlerts(v);
-  const { insights } = recommend(v);
-  const pending = listApprovals(v, { status: "pending" });
-  const delayed = projectStatus(v, { only_delayed: true });
-  const att14 = attendanceSummary(v, { from: iso(addDays(todayDate(), -13)), to: t });
-  const busiest = workload(v).slice(0, 6);
+  const sent = await reportsSince(v, t);
+  const openBlockers = (await listWorkReports(v, 500)).filter((r) => (r.kind === "blocker" || r.kind === "issue") && !r.ack);
+  const off = (await allLeave(v, 300)).filter((r) => r.status === "approved" && r.end_date >= t && r.start_date <= iso(addDays(todayDate(), 6)));
+  const snap = await companySnapshot(v);
+  const alerts = await smartAlerts(v);
+  const { insights } = await recommend(v);
+  const pending = await listApprovals(v, { status: "pending" });
+  const delayed = await projectStatus(v, { only_delayed: true });
+  const att14 = await attendanceSummary(v, { from: iso(addDays(todayDate(), -13)), to: t });
+  const busiest = (await workload(v)).slice(0, 6);
   return {
     kind: "daily",
     title: "Daily Management Report",
@@ -98,11 +98,15 @@ function buildDaily(v: Viewer): Omit<Report, "id" | "created_at" | "created_by" 
         ...insights.slice(0, 2).map((i) => i.title),
       ].slice(0, 5),
       chart: att14.people.length
-        ? Array.from({ length: 7 }, (_, i) => {
-            const d = iso(addDays(todayDate(), i - 6));
-            const r = attendanceSummary(v, { from: d, to: d });
-            return { label: d.slice(5), value: r.attendance_rate };
-          }).filter((x) => x.value > 0)
+        ? (
+            await Promise.all(
+              Array.from({ length: 7 }, async (_, i) => {
+                const d = iso(addDays(todayDate(), i - 6));
+                const r = await attendanceSummary(v, { from: d, to: d });
+                return { label: d.slice(5), value: r.attendance_rate };
+              }),
+            )
+          ).filter((x) => x.value > 0)
         : [],
       sections: [
         { heading: "Alerts", columns: ["Severity", "Alert", "Detail", "Department"], rows: alerts.slice(0, 12).map((a) => [a.severity, a.title, a.detail, a.department]) },
@@ -130,14 +134,14 @@ function buildDaily(v: Viewer): Omit<Report, "id" | "created_at" | "created_by" 
   };
 }
 
-function buildWeekly(v: Viewer): Omit<Report, "id" | "created_at" | "created_by" | "narrative"> {
+async function buildWeekly(v: Viewer): Promise<Omit<Report, "id" | "created_at" | "created_by" | "narrative">> {
   const to = today();
   const from = iso(addDays(todayDate(), -6));
-  const perf = departmentPerformance(v, { from, to });
-  const meetings = meetingsBooked(v, { from, to });
-  const flows = workflowPerformance(v);
+  const perf = await departmentPerformance(v, { from, to });
+  const meetings = await meetingsBooked(v, { from, to });
+  const flows = await workflowPerformance(v);
   const onTarget = perf.departments.filter((d) => d.overdue_tasks <= 3 && d.attendance_rate >= 90);
-  const weekReports = reportsSince(v, from);
+  const weekReports = await reportsSince(v, from);
   const byDept = new Map<string, { all: number; done: number; blocker: number; issue: number; people: Set<number> }>();
   for (const r of weekReports) {
     const d = byDept.get(r.person.department) ?? { all: 0, done: 0, blocker: 0, issue: 0, people: new Set<number>() };
@@ -191,19 +195,19 @@ function buildWeekly(v: Viewer): Omit<Report, "id" | "created_at" | "created_by"
   };
 }
 
-function buildMonthly(v: Viewer): Omit<Report, "id" | "created_at" | "created_by" | "narrative"> {
+async function buildMonthly(v: Viewer): Promise<Omit<Report, "id" | "created_at" | "created_by" | "narrative">> {
   // The last full month, unless it's the 1st-3rd and nothing is in yet: always last month.
   const t = todayDate();
   const start = new Date(t.getFullYear(), t.getMonth() - 1, 1);
   const end = monthEnd(start);
-  const rev = revenue(v, { months: 12 });
+  const rev = await revenue(v, { months: 12 });
   const month = rev.months.find((m) => m.month === iso(start).slice(0, 7));
   const prev = rev.months.find((m) => m.month === iso(new Date(start.getFullYear(), start.getMonth() - 1, 1)).slice(0, 7));
-  const pay = payroll(v);
-  const pipe = salesPipeline(v);
-  const perf = departmentPerformance(v, { from: iso(start), to: iso(end) });
-  const att = attendanceSummary(v, { from: iso(start), to: iso(end) });
-  const outstanding = pendingPayments(v);
+  const pay = await payroll(v);
+  const pipe = await salesPipeline(v);
+  const perf = await departmentPerformance(v, { from: iso(start), to: iso(end) });
+  const att = await attendanceSummary(v, { from: iso(start), to: iso(end) });
+  const outstanding = await pendingPayments(v);
   const growth = month && prev && prev.collected ? Math.round(((month.collected - prev.collected) / prev.collected) * 100) : null;
   const best = [...rev.months].sort((a, b) => b.collected - a.collected)[0];
   return {
@@ -237,7 +241,7 @@ function buildMonthly(v: Viewer): Omit<Report, "id" | "created_at" | "created_by
   };
 }
 
-const builders: Record<ReportKind, (v: Viewer) => Omit<Report, "id" | "created_at" | "created_by" | "narrative">> = {
+const builders: Record<ReportKind, (v: Viewer) => Promise<Omit<Report, "id" | "created_at" | "created_by" | "narrative">>> = {
   daily: buildDaily,
   weekly: buildWeekly,
   monthly: buildMonthly,
@@ -251,13 +255,13 @@ export const scopesFor: Record<ReportKind, string[]> = {
 
 export async function generateReport(v: Viewer, kind: ReportKind, opts: { scheduled?: boolean } = {}): Promise<number> {
   assertCan(v, "governance");
-  const r = builders[kind](v);
+  const r = await builders[kind](v);
   const narrative = await writeNarrative(r.title, r.period_start, r.period_end, r.content);
-  const res = db()
+  const res = await db()
     .prepare("INSERT INTO reports (kind, title, period_start, period_end, created_at, created_by, content, narrative) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(kind, r.title, r.period_start, r.period_end, new Date().toISOString(), opts.scheduled ? `${AI_NAME} (scheduled)` : `${AI_NAME} for ${v.name}`, JSON.stringify(r.content), narrative.text);
   const id = Number(res.lastInsertRowid);
-  audit({
+  await audit({
     actor: "ai",
     viewer: v,
     action: `Generated ${r.title.toLowerCase()} (${r.period_start === r.period_end ? r.period_start : `${r.period_start} to ${r.period_end}`})`,
@@ -270,20 +274,20 @@ export async function generateReport(v: Viewer, kind: ReportKind, opts: { schedu
 
 const toReport = (r: Omit<Report, "content"> & { content: string }): Report => ({ ...r, content: JSON.parse(r.content) });
 
-export function listReports(v: Viewer, limit = 30): Report[] {
+export async function listReports(v: Viewer, limit = 30): Promise<Report[]> {
   assertCan(v, "governance");
-  return (db().prepare("SELECT * FROM reports ORDER BY id DESC LIMIT ?").all(limit) as (Omit<Report, "content"> & { content: string })[]).map(toReport);
+  return (await db().prepare("SELECT * FROM reports ORDER BY id DESC LIMIT ?").all(limit) as (Omit<Report, "content"> & { content: string })[]).map(toReport);
 }
 
-export function getReport(v: Viewer, id: number): Report | null {
+export async function getReport(v: Viewer, id: number): Promise<Report | null> {
   assertCan(v, "governance");
-  const r = db().prepare("SELECT * FROM reports WHERE id = ?").get(id) as (Omit<Report, "content"> & { content: string }) | undefined;
+  const r = await db().prepare("SELECT * FROM reports WHERE id = ?").get(id) as (Omit<Report, "content"> & { content: string }) | undefined;
   return r ? toReport(r) : null;
 }
 
-export function latestReport(v: Viewer, kind: ReportKind): Report | null {
+export async function latestReport(v: Viewer, kind: ReportKind): Promise<Report | null> {
   assertCan(v, "governance");
-  const r = db().prepare("SELECT * FROM reports WHERE kind = ? ORDER BY id DESC LIMIT 1").get(kind) as (Omit<Report, "content"> & { content: string }) | undefined;
+  const r = await db().prepare("SELECT * FROM reports WHERE kind = ? ORDER BY id DESC LIMIT 1").get(kind) as (Omit<Report, "content"> & { content: string }) | undefined;
   return r ? toReport(r) : null;
 }
 

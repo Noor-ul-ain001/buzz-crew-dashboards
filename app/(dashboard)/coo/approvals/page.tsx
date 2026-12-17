@@ -70,12 +70,12 @@ export default async function CooApprovalsPage({ searchParams }: PageProps<"/coo
   const tab = (tabs.find((t) => t.id === sp.tab)?.id ?? "all") as Tab;
   const page = Math.max(1, Number(sp.page) || 1);
 
-  const pending = listApprovals(v, { status: "pending" });
-  const alerts = smartAlerts(v);
-  const overdueTasks = (db().prepare("SELECT COUNT(*) AS n FROM tasks WHERE status != 'done' AND due_date < ?").get(today()) as { n: number }).n;
+  const pending = await listApprovals(v, { status: "pending" });
+  const alerts = await smartAlerts(v);
+  const overdueTasks = (await db().prepare("SELECT COUNT(*) AS n FROM tasks WHERE status != 'done' AND due_date < ?").get(today()) as { n: number }).n;
   const teams = new Set(alerts.filter((a) => a.category === "overdue").map((a) => a.department)).size;
-  const attendanceFlags = unusualAttendance(v).length;
-  const payments = pendingPayments(v);
+  const attendanceFlags = (await unusualAttendance(v)).length;
+  const payments = await pendingPayments(v);
 
   let rows: TableRow[];
   switch (tab) {
@@ -83,7 +83,7 @@ export default async function CooApprovalsPage({ searchParams }: PageProps<"/coo
       rows = pending.map(approvalRow);
       break;
     case "decided":
-      rows = listApprovals(v, { status: "decided", limit: 200 }).map(approvalRow);
+      rows = (await listApprovals(v, { status: "decided", limit: 200 })).map(approvalRow);
       break;
     case "tasks":
       rows = alerts.filter((a) => a.category === "overdue").map(alertRow);

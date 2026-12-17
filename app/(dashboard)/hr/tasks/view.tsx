@@ -15,8 +15,8 @@ export default async function TasksView({ searchParams }: { searchParams: Promis
   const t = today();
 
   const props: Props = {
-    tasks: listWork(v).map((x) => toAssignedTask(x, t)),
-    people: assignablePeople(v).map(toStaff),
+    tasks: (await listWork(v)).map((x) => toAssignedTask(x, t)),
+    people: (await assignablePeople(v)).map(toStaff),
     initialQuery: one("q"),
     initialPerson: one("person"),
     initialStatus: (one("status") as Props["initialStatus"]) ?? "all",

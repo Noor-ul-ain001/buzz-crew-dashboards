@@ -10,13 +10,13 @@ import { SESSION_COOKIE, homeFor, verifySession, type Role } from "./token";
 /** The signed-in user, or null. Reads the session cookie. */
 export async function getViewer(): Promise<Viewer | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  // ERP data comes from a synchronous SQLite driver and the session check reads
-  // the clock: tell Next.js that request-time IO follows, so neither is prerendered.
+  // ERP data comes from the database and the session check reads the clock:
+  // tell Next.js that request-time IO follows, so neither is prerendered.
   await io();
   const session = verifySession(token);
   if (!session) return null;
-  syncEnvLogins(); // env logins are linked in this process's database too (see lib/auth/password.ts)
-  const row = db()
+  await syncEnvLogins(); // env logins are linked in this process's database too (see lib/auth/password.ts)
+  const row = await db()
     .prepare("SELECT u.id, u.role, u.email, e.id AS eid, e.name FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.id = ?")
     .get(session.uid) as { id: number; role: Role; email: string; eid: number; name: string } | undefined;
   if (!row || row.role !== session.role) return null;

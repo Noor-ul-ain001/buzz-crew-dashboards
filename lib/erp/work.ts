@@ -75,8 +75,8 @@ function nowHHMM(d = new Date()) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-export function log(actorId: number | null, employeeId: number, kind: string, text: string, taskId: number | null = null) {
-  db()
+export async function log(actorId: number | null, employeeId: number, kind: string, text: string, taskId: number | null = null) {
+  await db()
     .prepare("INSERT INTO activity (at, actor_id, employee_id, kind, task_id, text) VALUES (?, ?, ?, ?, ?, ?)")
     .run(new Date().toISOString(), actorId, employeeId, kind, taskId, text.slice(0, 300));
 }
@@ -86,14 +86,14 @@ const isManager = (v: Viewer) => v.role === "hr" || v.role === "coo";
 /* Tasks -------------------------------------------------------------------- */
 
 /** Tasks the viewer may see: their own for employees, everyone's for HR and the COO. */
-export function listWork(v: Viewer, opts: { assigneeId?: number; limit?: number } = {}): WorkTask[] {
+export async function listWork(v: Viewer, opts: { assigneeId?: number; limit?: number } = {}): Promise<WorkTask[]> {
   assertCan(v, "tasks");
   const own = ownOnly(v, "tasks");
   const who = own ?? opts.assigneeId ?? null;
-  const rows = db()
+  const rows = await db()
     .prepare(
       `${TASK_SELECT}
-       WHERE (? IS NULL OR t.assignee_id = ?)
+       WHERE (?::text IS NULL OR t.assignee_id = ?)
        ORDER BY (t.status = 'done'), CASE WHEN t.status = 'done' THEN t.completed_at END DESC, t.due_date ASC, t.id DESC
        LIMIT ?`,
     )
@@ -101,31 +101,31 @@ export function listWork(v: Viewer, opts: { assigneeId?: number; limit?: number 
   return rows.map(toTask);
 }
 
-function getTask(id: number): WorkTask | null {
-  const r = db().prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id) as Row | undefined;
+async function getTask(id: number): Promise<WorkTask | null> {
+  const r = await db().prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id) as Row | undefined;
   return r ? toTask(r) : null;
 }
 
 /** People HR can hand work to: everyone but the COO. */
-export function assignablePeople(v: Viewer): PersonRef[] {
+export async function assignablePeople(v: Viewer): Promise<PersonRef[]> {
   assertCan(v, "people");
   if (!isManager(v)) throw new AccessDenied("people", v.role);
-  return db()
+  return (await db()
     .prepare(
       `SELECT e.id, e.name, e.job_title, d.name AS department, e.avatar FROM employees e JOIN departments d ON d.id = e.department_id
        WHERE e.status != 'left' AND e.id NOT IN (SELECT employee_id FROM users WHERE role = 'coo')
        ORDER BY d.name = 'People', d.name, e.name`,
     )
-    .all()
-    .map((r) => ({ ...(r as PersonRef) })); // sqlite rows have a null prototype; client components need plain objects
+    .all())
+    .map((r) => ({ ...(r as PersonRef) })); // plain objects for client components
 }
 
 /** Active projects with the domain (department) that runs them. */
-export function activeProjects(v: Viewer): { id: number; name: string; department: string }[] {
+export async function activeProjects(v: Viewer): Promise<{ id: number; name: string; department: string }[]> {
   assertCan(v, "projects");
-  return db()
+  return (await db()
     .prepare("SELECT p.id, p.name, d.name AS department FROM projects p JOIN departments d ON d.id = p.department_id WHERE p.status = 'active' ORDER BY p.name")
-    .all()
+    .all())
     .map((r) => ({ ...(r as { id: number; name: string; department: string }) }));
 }
 
@@ -141,7 +141,7 @@ export type NewTask = {
 };
 
 /** HR (or the COO) assigns a task to one or more people. An employee may only add a task for themselves. */
-export function assignTask(v: Viewer, input: NewTask): WorkTask[] {
+export async function assignTask(v: Viewer, input: NewTask): Promise<WorkTask[]> {
   assertCan(v, "tasks");
   const title = input.title.trim().slice(0, 160);
   if (!title) throw new Error("Give the task a title.");
@@ -152,7 +152,7 @@ export function assignTask(v: Viewer, input: NewTask): WorkTask[] {
   const priority: Priority = PRIORITIES.includes(input.priority as Priority) ? (input.priority as Priority) : "Normal";
   const due = input.due && /^\d{4}-\d{2}-\d{2}$/.test(input.due) ? input.due : iso(addDays(todayDate(), 3));
   const project = input.projectId
-    ? (db().prepare("SELECT p.id, d.name AS department FROM projects p JOIN departments d ON d.id = p.department_id WHERE p.id = ?").get(input.projectId) as
+    ? (await db().prepare("SELECT p.id, d.name AS department FROM projects p JOIN departments d ON d.id = p.department_id WHERE p.id = ?").get(input.projectId) as
         | { id: number; department: string }
         | undefined)
     : undefined;
@@ -161,40 +161,42 @@ export function assignTask(v: Viewer, input: NewTask): WorkTask[] {
   // Domain rule: work goes to people of that domain, on that domain's projects.
   const domain = input.domain?.trim() || null;
   if (domain) {
-    if (!db().prepare("SELECT 1 FROM departments WHERE name = ?").get(domain)) throw new Error("Pick a valid domain.");
+    if (!await db().prepare("SELECT 1 FROM departments WHERE name = ?").get(domain)) throw new Error("Pick a valid domain.");
     if (project && project.department !== domain) throw new Error(`That project belongs to ${project.department}, not ${domain}.`);
-    const outside = db()
+    const outside = await db()
       .prepare(`SELECT e.name FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.id IN (${ids.map(() => "?").join(",")}) AND d.name != ?`)
       .all(...ids, domain) as { name: string }[];
     if (outside.length) throw new Error(`${outside.map((o) => o.name).join(", ")} ${outside.length === 1 ? "isn't" : "aren't"} in ${domain}.`);
   }
 
-  const created = tx(() =>
-    ids.map((id) => {
-      const emp = db().prepare("SELECT id, name FROM employees WHERE id = ? AND status != 'left'").get(id) as { id: number; name: string } | undefined;
+  const created = await tx(async () => {
+    const out: number[] = [];
+    for (const id of ids) {
+      const emp = await db().prepare("SELECT id, name FROM employees WHERE id = ? AND status != 'left'").get(id) as { id: number; name: string } | undefined;
       if (!emp) throw new Error("One of the selected people no longer works here.");
-      const r = db()
+      const r = await db()
         .prepare(
           "INSERT INTO tasks (title, project_id, assignee_id, status, priority, due_date, created_at, progress, details, assigned_by) VALUES (?, ?, ?, 'todo', ?, ?, ?, 0, ?, ?)",
         )
         .run(title, project?.id ?? null, id, priority, due, today(), details, v.employeeId);
       const taskId = Number(r.lastInsertRowid);
       const self = id === v.employeeId;
-      log(v.employeeId, id, "task_assigned", self ? `${emp.name} added “${title}” to their desk` : `${v.name} assigned “${title}” to ${emp.name}`, taskId);
-      return taskId;
-    }),
-  );
-  audit({ actor: "user", viewer: v, action: `Assigned “${title}” to ${ids.length} ${ids.length === 1 ? "person" : "people"}${domain ? ` in ${domain}` : ""}`, scopes: ["tasks"], outcome: "executed", detail: { task_ids: created } });
-  return created.map((id) => getTask(id)!).filter(Boolean);
+      await log(v.employeeId, id, "task_assigned", self ? `${emp.name} added “${title}” to their desk` : `${v.name} assigned “${title}” to ${emp.name}`, taskId);
+      out.push(taskId);
+    }
+    return out;
+  });
+  await audit({ actor: "user", viewer: v, action: `Assigned “${title}” to ${ids.length} ${ids.length === 1 ? "person" : "people"}${domain ? ` in ${domain}` : ""}`, scopes: ["tasks"], outcome: "executed", detail: { task_ids: created } });
+  return (await Promise.all(created.map((id) => getTask(id)))).filter((t): t is WorkTask => !!t);
 }
 
 /**
  * Moves a task and/or sets its progress. Employees may only change their own
  * tasks; HR and the COO may change any. Status changes go to the activity feed.
  */
-export function updateTask(v: Viewer, id: number, patch: { status?: TaskStatus; progress?: number }): WorkTask {
+export async function updateTask(v: Viewer, id: number, patch: { status?: TaskStatus; progress?: number }): Promise<WorkTask> {
   assertCan(v, "tasks");
-  const t = getTask(id);
+  const t = await getTask(id);
   if (!t) throw new Error("That task no longer exists.");
   if (!isManager(v) && t.assignee.id !== v.employeeId) throw new AccessDenied("tasks", v.role);
 
@@ -213,7 +215,7 @@ export function updateTask(v: Viewer, id: number, patch: { status?: TaskStatus; 
   }
   const completed = status === "done" ? (t.status === "done" ? t.completed_at : today()) : null;
 
-  db().prepare("UPDATE tasks SET status = ?, progress = ?, completed_at = ? WHERE id = ?").run(status, progress, completed, id);
+  await db().prepare("UPDATE tasks SET status = ?, progress = ?, completed_at = ? WHERE id = ?").run(status, progress, completed, id);
 
   if (status !== t.status) {
     const by = v.employeeId === t.assignee.id ? t.assignee.name : `${v.name} (for ${t.assignee.name})`;
@@ -223,10 +225,10 @@ export function updateTask(v: Viewer, id: number, patch: { status?: TaskStatus; 
         : t.status === "done"
           ? `${by} reopened “${t.title}”`
           : `${by} moved “${t.title}” to ${statusLabel[status]}`;
-    log(v.employeeId, t.assignee.id, "task_status", text, id);
-    audit({ actor: "user", viewer: v, action: text, scopes: ["tasks"], outcome: "executed" });
+    await log(v.employeeId, t.assignee.id, "task_status", text, id);
+    await audit({ actor: "user", viewer: v, action: text, scopes: ["tasks"], outcome: "executed" });
   }
-  return getTask(id)!;
+  return (await getTask(id))!;
 }
 
 /* Attendance --------------------------------------------------------------- */
@@ -234,64 +236,64 @@ export function updateTask(v: Viewer, id: number, patch: { status?: TaskStatus; 
 export type DayRecord = { date: string; check_in: string | null; check_out: string | null; status: string };
 
 /** The viewer's own attendance row for today, if any. */
-export function myToday(v: Viewer): DayRecord | null {
+export async function myToday(v: Viewer): Promise<DayRecord | null> {
   assertCan(v, "attendance");
-  const r = db().prepare("SELECT date, check_in, check_out, status FROM attendance WHERE employee_id = ? AND date = ?").get(v.employeeId, today()) as DayRecord | undefined;
+  const r = await db().prepare("SELECT date, check_in, check_out, status FROM attendance WHERE employee_id = ? AND date = ?").get(v.employeeId, today()) as DayRecord | undefined;
   return r ? { ...r } : null;
 }
 
 /** The viewer's own attendance between two dates (inclusive), oldest first. */
-export function myAttendance(v: Viewer, from: string, to: string): DayRecord[] {
+export async function myAttendance(v: Viewer, from: string, to: string): Promise<DayRecord[]> {
   assertCan(v, "attendance");
-  return db()
+  return (await db()
     .prepare("SELECT date, check_in, check_out, status FROM attendance WHERE employee_id = ? AND date BETWEEN ? AND ? ORDER BY date")
-    .all(v.employeeId, from, to)
+    .all(v.employeeId, from, to))
     .map((r) => ({ ...(r as DayRecord) }));
 }
 
 /** Check in (or resume after checking out). Late after LATE_AFTER. */
-export function checkIn(v: Viewer): DayRecord {
+export async function checkIn(v: Viewer): Promise<DayRecord> {
   assertCan(v, "attendance");
   const t = today();
   const now = nowHHMM();
-  const row = myToday(v);
+  const row = await myToday(v);
   if (row?.check_in && !row.check_out) return row; // already in
   if (row?.check_in && row.check_out) {
-    db().prepare("UPDATE attendance SET check_out = NULL WHERE employee_id = ? AND date = ?").run(v.employeeId, t);
-    log(v.employeeId, v.employeeId, "check_in", `${v.name} checked back in at ${now}`);
+    await db().prepare("UPDATE attendance SET check_out = NULL WHERE employee_id = ? AND date = ?").run(v.employeeId, t);
+    await log(v.employeeId, v.employeeId, "check_in", `${v.name} checked back in at ${now}`);
   } else {
     const status = now > LATE_AFTER ? "late" : "present";
-    db()
+    await db()
       .prepare(
         `INSERT INTO attendance (employee_id, date, check_in, check_out, status) VALUES (?, ?, ?, NULL, ?)
          ON CONFLICT (employee_id, date) DO UPDATE SET check_in = excluded.check_in, check_out = NULL, status = excluded.status`,
       )
       .run(v.employeeId, t, now, status);
-    log(v.employeeId, v.employeeId, "check_in", `${v.name} checked in at ${now}${status === "late" ? " (late)" : ""}`);
+    await log(v.employeeId, v.employeeId, "check_in", `${v.name} checked in at ${now}${status === "late" ? " (late)" : ""}`);
   }
-  audit({ actor: "user", viewer: v, action: "Checked in", scopes: ["attendance"], outcome: "executed" });
-  return myToday(v)!;
+  await audit({ actor: "user", viewer: v, action: "Checked in", scopes: ["attendance"], outcome: "executed" });
+  return (await myToday(v))!;
 }
 
-export function checkOut(v: Viewer): DayRecord {
+export async function checkOut(v: Viewer): Promise<DayRecord> {
   assertCan(v, "attendance");
-  const row = myToday(v);
+  const row = await myToday(v);
   if (!row?.check_in) throw new Error("Check in first.");
   if (row.check_out) return row;
   const now = nowHHMM();
-  db().prepare("UPDATE attendance SET check_out = ? WHERE employee_id = ? AND date = ?").run(now, v.employeeId, today());
-  log(v.employeeId, v.employeeId, "check_out", `${v.name} checked out at ${now}`);
-  audit({ actor: "user", viewer: v, action: "Checked out", scopes: ["attendance"], outcome: "executed" });
-  return myToday(v)!;
+  await db().prepare("UPDATE attendance SET check_out = ? WHERE employee_id = ? AND date = ?").run(now, v.employeeId, today());
+  await log(v.employeeId, v.employeeId, "check_out", `${v.name} checked out at ${now}`);
+  await audit({ actor: "user", viewer: v, action: "Checked out", scopes: ["attendance"], outcome: "executed" });
+  return (await myToday(v))!;
 }
 
 export type TeamDay = { person: PersonRef; status: "present" | "late" | "remote" | "absent" | "leave" | "not_in"; check_in: string | null; check_out: string | null };
 
 /** Everyone's attendance today, for HR and the COO. */
-export function teamToday(v: Viewer): TeamDay[] {
+export async function teamToday(v: Viewer): Promise<TeamDay[]> {
   assertCan(v, "attendance", "people");
   if (ownOnly(v, "attendance") !== null) throw new AccessDenied("attendance", v.role);
-  const rows = db()
+  const rows = await db()
     .prepare(
       `SELECT e.id, e.name, e.job_title, d.name AS department, e.avatar, a.status, a.check_in, a.check_out
        FROM employees e JOIN departments d ON d.id = e.department_id
@@ -313,14 +315,14 @@ export function teamToday(v: Viewer): TeamDay[] {
 export type Activity = { id: number; at: string; kind: string; text: string; task_id: number | null; person: PersonRef };
 
 /** Latest activity: company-wide for HR and the COO, the viewer's own for employees. */
-export function recentActivity(v: Viewer, limit = 30): Activity[] {
+export async function recentActivity(v: Viewer, limit = 30): Promise<Activity[]> {
   assertCan(v, "tasks", "attendance");
   const own = ownOnly(v, "attendance");
-  const rows = db()
+  const rows = await db()
     .prepare(
       `SELECT x.id, x.at, x.kind, x.text, x.task_id, e.id AS eid, e.name, e.job_title, d.name AS department, e.avatar
        FROM activity x JOIN employees e ON e.id = x.employee_id JOIN departments d ON d.id = e.department_id
-       WHERE (? IS NULL OR x.employee_id = ?)
+       WHERE (?::text IS NULL OR x.employee_id = ?)
        ORDER BY x.at DESC, x.id DESC LIMIT ?`,
     )
     .all(own, own, limit) as Row[];
@@ -335,23 +337,23 @@ export function recentActivity(v: Viewer, limit = 30): Activity[] {
 }
 
 /** Counts for the HR desk and the COO's team page. */
-export function workSummary(v: Viewer) {
+export async function workSummary(v: Viewer) {
   assertCan(v, "tasks");
   const own = ownOnly(v, "tasks");
   const t = today();
   const weekAgo = iso(addDays(todayDate(), -6));
-  const r = db()
+  const r = await db()
     .prepare(
       `SELECT COUNT(*) AS total,
-         SUM(status != 'done') AS open,
-         SUM(status = 'todo') AS todo,
-         SUM(status IN ('doing','review')) AS in_progress,
-         SUM(status = 'review') AS review,
-         SUM(status != 'done' AND due_date = ?) AS due_today,
-         SUM(status != 'done' AND due_date < ?) AS overdue,
-         SUM(status = 'done' AND completed_at >= ?) AS done_7d,
-         SUM(created_at >= ?) AS assigned_7d
-       FROM tasks WHERE (? IS NULL OR assignee_id = ?)`,
+         SUM((status != 'done')::int) AS open,
+         SUM((status = 'todo')::int) AS todo,
+         SUM((status IN ('doing','review'))::int) AS in_progress,
+         SUM((status = 'review')::int) AS review,
+         SUM((status != 'done' AND due_date = ?)::int) AS due_today,
+         SUM((status != 'done' AND due_date < ?)::int) AS overdue,
+         SUM((status = 'done' AND completed_at >= ?)::int) AS done_7d,
+         SUM((created_at >= ?)::int) AS assigned_7d
+       FROM tasks WHERE (?::text IS NULL OR assignee_id = ?)`,
     )
     .get(t, t, weekAgo, weekAgo, own, own) as Record<string, number | null>;
   const n = (k: string) => Number(r[k] ?? 0);
@@ -369,12 +371,12 @@ export function workSummary(v: Viewer) {
 }
 
 /** Tasks completed per day over the last `days` days (oldest first): the viewer's own for employees, everyone's for HR and the COO. */
-export function completionsByDay(v: Viewer, days = 12): number[] {
+export async function completionsByDay(v: Viewer, days = 12): Promise<number[]> {
   const own = isManager(v) ? null : v.employeeId;
   const end = todayDate();
   const start = iso(addDays(end, -(days - 1)));
-  const rows = db()
-    .prepare("SELECT substr(completed_at, 1, 10) AS day, COUNT(*) AS n FROM tasks WHERE status = 'done' AND completed_at >= ? AND (? IS NULL OR assignee_id = ?) GROUP BY day")
+  const rows = await db()
+    .prepare("SELECT substr(completed_at, 1, 10) AS day, COUNT(*) AS n FROM tasks WHERE status = 'done' AND completed_at >= ? AND (?::text IS NULL OR assignee_id = ?) GROUP BY day")
     .all(start, own, own) as { day: string; n: number }[];
   return Array.from({ length: days }, (_, i) => rows.find((r) => r.day === iso(addDays(start, i)))?.n ?? 0);
 }

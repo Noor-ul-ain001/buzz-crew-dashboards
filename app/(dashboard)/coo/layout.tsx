@@ -26,13 +26,13 @@ export default function CooLayout({ children }: { children: React.ReactNode }) {
 
 async function CooShell({ children }: { children: React.ReactNode }) {
   const v = await requireRole("coo");
-  const me = db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
-  const pending = (db().prepare("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number }).n;
+  const me = await db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
+  const pending = (await db().prepare("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number }).n;
 
-  const pendingAccess = pendingAccessCount();
-  const unread = unreadTotal(v);
-  const newReports = unacknowledgedReports(v);
-  const pendingLeave = pendingLeaveCount();
+  const pendingAccess = await pendingAccessCount();
+  const unread = await unreadTotal(v);
+  const newReports = await unacknowledgedReports(v);
+  const pendingLeave = await pendingLeaveCount();
   const nav: NavItem[] = [
     { href: "/coo", icon: "home", label: "Overview" },
     { href: "/coo/team", icon: "users", label: "Team today" },
@@ -47,13 +47,13 @@ async function CooShell({ children }: { children: React.ReactNode }) {
     { href: "/coo/audit-log", icon: "log", label: "Audit log" },
   ];
 
-  const recent = listConversations(v, 6).map((c) => ({ title: c.title, meta: relativeDay(c.updated_at), href: `/coo/assistant?c=${c.id}` }));
+  const recent = (await listConversations(v, 6)).map((c) => ({ title: c.title, meta: relativeDay(c.updated_at), href: `/coo/assistant?c=${c.id}` }));
 
   return (
     <AppShell
       variant="coo"
       area="coo"
-      liveNotifications={myNotifications(v)}
+      liveNotifications={await myNotifications(v)}
       roleLabel="COO workspace"
       home="/coo"
       nav={nav}
