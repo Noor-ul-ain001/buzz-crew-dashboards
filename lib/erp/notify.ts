@@ -20,32 +20,32 @@ export type AppNotification = {
 };
 
 /** Each recipient's highest role (COO over HR over employee), which picks their dashboard. */
-function roleOf(employeeId: number): Role {
-  const roles = (db().prepare("SELECT role FROM users WHERE employee_id = ?").all(employeeId) as { role: Role }[]).map((r) => r.role);
+async function roleOf(employeeId: number): Promise<Role> {
+  const roles = (await db().prepare("SELECT role FROM users WHERE employee_id = ?").all(employeeId) as { role: Role }[]).map((r) => r.role);
   return roles.includes("coo") ? "coo" : roles.includes("hr") ? "hr" : "employee";
 }
 
 /** Employee ids of everyone who signs in as HR or the COO. */
-export function managerIds(): number[] {
-  return (db().prepare("SELECT DISTINCT employee_id AS id FROM users WHERE role IN ('hr', 'coo')").all() as { id: number }[]).map((r) => r.id);
+export async function managerIds(): Promise<number[]> {
+  return (await db().prepare("SELECT DISTINCT employee_id AS id FROM users WHERE role IN ('hr', 'coo')").all() as { id: number }[]).map((r) => r.id);
 }
 
 /**
  * Notifies each recipient (never the actor). `href` gets the recipient's role,
  * so one event can link HR, the COO and employees to their own pages.
  */
-export function notify(recipients: number[], n: { actorId: number | null; kind: string; title: string; body?: string | null; href: (role: Role) => string }) {
+export async function notify(recipients: number[], n: { actorId: number | null; kind: string; title: string; body?: string | null; href: (role: Role) => string }) {
   const at = new Date().toISOString();
   const ins = db().prepare("INSERT INTO notifications (recipient_id, actor_id, kind, title, body, href, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
   for (const id of new Set(recipients)) {
     if (id === n.actorId) continue;
-    ins.run(id, n.actorId, n.kind, n.title.slice(0, 200), n.body?.slice(0, 300) ?? null, n.href(roleOf(id)), at);
+    await ins.run(id, n.actorId, n.kind, n.title.slice(0, 200), n.body?.slice(0, 300) ?? null, n.href(await roleOf(id)), at);
   }
 }
 
 /** The viewer's latest notifications, newest first. */
-export function myNotifications(v: Viewer, limit = 20): AppNotification[] {
-  const rows = db()
+export async function myNotifications(v: Viewer, limit = 20): Promise<AppNotification[]> {
+  const rows = await db()
     .prepare(
       `SELECT n.id, n.kind, n.title, n.body, n.href, n.created_at, n.read_at, a.name, a.avatar, a.job_title
        FROM notifications n LEFT JOIN employees a ON a.id = n.actor_id
@@ -65,15 +65,15 @@ export function myNotifications(v: Viewer, limit = 20): AppNotification[] {
 }
 
 /** Marks some (or, with no ids, all) of the viewer's notifications read. */
-export function markNotificationsRead(v: Viewer, ids?: number[]) {
+export async function markNotificationsRead(v: Viewer, ids?: number[]) {
   const at = new Date().toISOString();
   if (!ids) {
-    db().prepare("UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL").run(at, v.employeeId);
+    await db().prepare("UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL").run(at, v.employeeId);
     return;
   }
   const clean = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
   if (!clean.length) return;
-  db()
+  await db()
     .prepare(`UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL AND id IN (${clean.map(() => "?").join(",")})`)
     .run(at, v.employeeId, ...clean);
 }

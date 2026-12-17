@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Activity, TeamDay } from "@/lib/erp/work";
 import { fmtTime, iso, relativeDay } from "@/lib/erp/dates";
 import { toPerson } from "../coo/_components/erp-ui";
@@ -43,7 +44,8 @@ export function AttendanceSummary({ team }: { team: TeamDay[] }) {
   );
 }
 
-export function TeamTodayList({ team }: { team: TeamDay[] }) {
+/** With `message`, each person (but the viewer, `selfId`) gets a button opening a private chat on that messages page. */
+export function TeamTodayList({ team, message, selfId }: { team: TeamDay[]; message?: string; selfId?: number }) {
   return (
     <ul>
       {team.map((t) => {
@@ -63,7 +65,19 @@ export function TeamTodayList({ team }: { team: TeamDay[] }) {
             <span className="hidden text-[0.74rem] font-bold text-[#1b1d45]/55 sm:block">
               Out <b className="text-[var(--bz-ink)]">{t.check_out ?? (t.check_in ? "…" : "—")}</b>
             </span>
-            <span className={`justify-self-end whitespace-nowrap rounded-full px-2.5 py-1 text-[0.64rem] font-extrabold ${m.cls}`}>{m.label}</span>
+            <span className="flex items-center justify-self-end gap-2">
+              <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[0.64rem] font-extrabold ${m.cls}`}>{m.label}</span>
+              {message && t.person.id !== selfId ? (
+                <Link
+                  href={`${message}?to=${t.person.id}`}
+                  aria-label={`Message ${t.person.name}`}
+                  title="Message privately"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#1b1d45]/[0.05] text-[var(--bz-violet)] transition-colors hover:bg-[#1b1d45]/[0.09]"
+                >
+                  <Icon name="chat" className="h-3.5 w-3.5" strokeWidth={2.2} />
+                </Link>
+              ) : null}
+            </span>
           </li>
         );
       })}

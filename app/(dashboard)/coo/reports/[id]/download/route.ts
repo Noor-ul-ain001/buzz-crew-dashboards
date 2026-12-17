@@ -7,9 +7,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/coo/reports/[id]/do
   const v = await getViewer();
   if (!v || v.role !== "coo") return new Response("Forbidden", { status: 403 });
   const { id } = await ctx.params;
-  const r = getReport(v, Number(id));
+  const r = await getReport(v, Number(id));
   if (!r) return new Response("Not found", { status: 404 });
-  audit({ actor: "user", viewer: v, action: `Downloaded ${r.title} (${r.period_end})`, scopes: ["governance"], outcome: "read", detail: { report_id: r.id } });
+  await audit({ actor: "user", viewer: v, action: `Downloaded ${r.title} (${r.period_end})`, scopes: ["governance"], outcome: "read", detail: { report_id: r.id } });
   return new Response(reportMarkdown(r), {
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",

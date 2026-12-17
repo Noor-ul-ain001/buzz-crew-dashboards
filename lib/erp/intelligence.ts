@@ -28,12 +28,12 @@ export type Alert = {
 
 const fmtPkr = (n: number) => (n >= 1_000_000 ? `PKR ${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `PKR ${Math.round(n / 1000)}K` : `PKR ${n}`);
 
-export function smartAlerts(v: Viewer): Alert[] {
+export async function smartAlerts(v: Viewer): Promise<Alert[]> {
   assertCan(v, "tasks", "attendance", "finance", "workflows");
   const t = today();
   const alerts: Alert[] = [];
 
-  for (const p of projectStatus(v)) {
+  for (const p of await projectStatus(v)) {
     if (p.days_late > 0) {
       alerts.push({
         key: `project-late-${p.id}`,
@@ -59,7 +59,7 @@ export function smartAlerts(v: Viewer): Alert[] {
     }
   }
 
-  for (const w of workload(v)) {
+  for (const w of await workload(v)) {
     if (w.overdue >= 3) {
       alerts.push({
         key: `overdue-${w.employee.id}`,
@@ -74,7 +74,7 @@ export function smartAlerts(v: Viewer): Alert[] {
     }
   }
 
-  for (const a of unusualAttendance(v)) {
+  for (const a of await unusualAttendance(v)) {
     alerts.push({
       key: `att-${a.pattern}-${a.employee.id}`,
       category: "attendance",
@@ -87,7 +87,7 @@ export function smartAlerts(v: Viewer): Alert[] {
     });
   }
 
-  for (const i of pendingPayments(v, { overdue_only: true }).invoices) {
+  for (const i of (await pendingPayments(v, { overdue_only: true })).invoices) {
     alerts.push({
       key: `inv-${i.number}`,
       category: "payment",
@@ -101,7 +101,7 @@ export function smartAlerts(v: Viewer): Alert[] {
     });
   }
 
-  for (const w of workflowPerformance(v)) {
+  for (const w of await workflowPerformance(v)) {
     if (w.underperforming) {
       alerts.push({
         key: `wf-${w.name}`,
@@ -117,7 +117,7 @@ export function smartAlerts(v: Viewer): Alert[] {
   }
 
   // Blockers and issues employees reported that nobody has acknowledged yet (last 14 days).
-  const reported = db()
+  const reported = await db()
     .prepare(
       `SELECT r.id, r.kind, r.body, r.created_at, e.id AS eid, e.name, e.job_title, e.avatar, d.name AS department, t.title AS task
        FROM work_reports r JOIN employees e ON e.id = r.employee_id JOIN departments d ON d.id = e.department_id
@@ -152,14 +152,14 @@ export type Insight = { title: string; detail: string; area: string; priority: n
  * Recommendations. Text insights are returned; concrete changes (moving
  * tasks or leads, payment reminders) are filed as pending approvals.
  */
-export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
+export async function recommend(v: Viewer): Promise<{ insights: Insight[]; filed: number }> {
   assertCan(v, "governance", "tasks", "sales", "finance", "workflows");
   const insights: Insight[] = [];
   let filed = 0;
   const week = iso(weekStart());
 
   // 1. Workload imbalance inside a department
-  const load = workload(v);
+  const load = await workload(v);
   const byDept = new Map<string, typeof load>();
   for (const w of load) byDept.set(w.employee.department, [...(byDept.get(w.employee.department) ?? []), w]);
   for (const [dept, people] of byDept) {
@@ -176,12 +176,12 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
       area: "Workload",
       priority: heavy.overdue >= 4 ? 1 : 2,
     });
-    const movable = listTasks(v, { assignee_id: heavy.employee.id, status: "open" })
+    const movable = (await listTasks(v, { assignee_id: heavy.employee.id, status: "open" }))
       .filter((t) => t.priority !== "Urgent")
       .sort((a, b) => (a.priority === "Low" ? -1 : 0) - (b.priority === "Low" ? -1 : 0) || a.due_date.localeCompare(b.due_date))
       .slice(0, Math.min(6, Math.floor((heavy.open - light.open) / 2)));
     if (movable.length) {
-      const r = propose(
+      const r = await propose(
         { source: "rules" },
         {
           kind: "reassign_tasks",
@@ -196,7 +196,7 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
   }
 
   // 2. Sales agent near capacity
-  const pipe = salesPipeline(v);
+  const pipe = await salesPipeline(v);
   const agents = [...pipe.agents].sort((a, b) => b.open_leads - a.open_leads);
   const busiest = agents[0];
   const idlest = agents[agents.length - 1];
@@ -207,11 +207,11 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
       area: "Sales",
       priority: 2,
     });
-    const leads = db()
+    const leads = await db()
       .prepare("SELECT id FROM leads WHERE agent_id = ? AND stage IN ('new','contacted') ORDER BY created_at DESC LIMIT 2")
       .all(busiest.agent.id) as { id: number }[];
     if (leads.length) {
-      const r = propose(
+      const r = await propose(
         { source: "rules" },
         {
           kind: "reassign_leads",
@@ -226,8 +226,8 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
   }
 
   // 3. Overdue payments: reminders through Finance
-  for (const inv of pendingPayments(v, { min_days_overdue: 30 }).invoices) {
-    const r = propose(
+  for (const inv of (await pendingPayments(v, { min_days_overdue: 30 })).invoices) {
+    const r = await propose(
       { source: "rules" },
       {
         kind: "payment_reminder",
@@ -241,7 +241,7 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
   }
 
   // 4. Delayed projects and slow workflows: priorities, not actions
-  for (const p of projectStatus(v, { only_delayed: true }).filter((x) => x.days_late > 0)) {
+  for (const p of (await projectStatus(v, { only_delayed: true })).filter((x) => x.days_late > 0)) {
     insights.push({
       title: `Unblock ${p.name}`,
       detail: `${p.days_late} days late at ${p.progress}%. ${p.overdue_tasks} overdue tasks; review scope or add capacity with ${p.owner.name}.`,
@@ -249,7 +249,7 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
       priority: p.days_late >= 5 ? 1 : 2,
     });
   }
-  for (const w of workflowPerformance(v).filter((x) => x.underperforming)) {
+  for (const w of (await workflowPerformance(v)).filter((x) => x.underperforming)) {
     insights.push({
       title: `Review the ${w.name} workflow`,
       detail: `${w.sla_breach_rate_pct}% of runs missed the ${w.sla_hours}h SLA in the last 14 days (avg ${w.avg_hours_last_14d}h). Check hand-offs with ${w.owner}.`,
@@ -257,7 +257,7 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
       priority: w.sla_breach_rate_pct >= 50 ? 1 : 3,
     });
   }
-  const att = unusualAttendance(v);
+  const att = await unusualAttendance(v);
   if (att.length) {
     insights.push({
       title: "Have a supportive check-in on attendance",
@@ -271,13 +271,13 @@ export function recommend(v: Viewer): { insights: Insight[]; filed: number } {
 }
 
 /** Runs the daily automation once per day: recommendations and the daily report. */
-export function lastRun(key: string): string | null {
-  const r = db().prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+export async function lastRun(key: string): Promise<string | null> {
+  const r = await db().prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
   return r?.value ?? null;
 }
 
-export function markRun(key: string) {
-  db().prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, today());
+export async function markRun(key: string) {
+  await db().prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, today());
 }
 
 export const sinceDays = (n: number) => iso(addDays(todayDate(), -n));

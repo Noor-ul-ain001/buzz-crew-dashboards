@@ -181,6 +181,14 @@ export function PeopleBoard({ people, tasks, attendance }: Props) {
                 View tasks <Icon name="arrowRight" className="h-3.5 w-3.5" />
               </Link>
               <Link
+                href={`/hr/messages?to=${person.id}`}
+                aria-label={`Message ${person.name}`}
+                title="Message privately"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#1b1d45]/[0.05] text-[var(--bz-violet)] transition-colors hover:bg-[#1b1d45]/[0.09]"
+              >
+                <Icon name="chat" className="h-4 w-4" strokeWidth={2.2} />
+              </Link>
+              <Link
                 href={`/hr/assign?person=${encodeURIComponent(person.name)}`}
                 aria-label={`Assign task to ${person.name}`}
                 className="bz-glow-btn grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"

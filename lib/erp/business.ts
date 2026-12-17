@@ -16,7 +16,7 @@ import { log } from "./work";
  */
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** SQLite rows have a null prototype; client components need plain objects. */
+/** Copies a database row into a plain object for client components. */
 const plain = (r: unknown) => ({ ...(r as object) });
 const clean = (s: unknown, max = 120) => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const money = (x: unknown, what = "Amount") => {
@@ -34,52 +34,52 @@ const date = (x: unknown, what: string) => {
 
 export type Client = { id: number; name: string; industry: string; leads: number; projects: number; invoiced: number; outstanding: number };
 
-export function listClients(v: Viewer): Client[] {
+export async function listClients(v: Viewer): Promise<Client[]> {
   assertCan(v, "sales");
-  return db()
+  return (await db()
     .prepare(
       `SELECT c.id, c.name, c.industry,
         (SELECT COUNT(*) FROM leads l WHERE l.client_id = c.id) AS leads,
         (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) AS projects,
         COALESCE((SELECT SUM(amount) FROM invoices i WHERE i.client_id = c.id), 0) AS invoiced,
         COALESCE((SELECT SUM(amount - paid_amount) FROM invoices i WHERE i.client_id = c.id AND status != 'paid'), 0) AS outstanding
-       FROM clients c ORDER BY c.name COLLATE NOCASE`,
+       FROM clients c ORDER BY lower(c.name)`,
     )
-    .all().map(plain) as Client[];
+    .all()).map(plain) as Client[];
 }
 
 /** Client names for pickers (projects can be linked to one; HR can see names). */
-export function clientNames(v: Viewer): { id: number; name: string }[] {
+export async function clientNames(v: Viewer): Promise<{ id: number; name: string }[]> {
   assertCan(v, "projects");
-  return db().prepare("SELECT id, name FROM clients ORDER BY name COLLATE NOCASE").all().map(plain) as { id: number; name: string }[];
+  return (await db().prepare("SELECT id, name FROM clients ORDER BY lower(name)").all()).map(plain) as { id: number; name: string }[];
 }
 
 /** Finds a client by name (case-insensitive) or creates it. */
-function clientId(name: string, industry = "Not set"): number {
+async function clientId(name: string, industry = "Not set"): Promise<number> {
   const n = clean(name, 80);
   if (n.length < 2) throw new Error("Write the company name.");
-  const found = db().prepare("SELECT id FROM clients WHERE name = ? COLLATE NOCASE").get(n) as { id: number } | undefined;
+  const found = await db().prepare("SELECT id FROM clients WHERE lower(name) = lower(?)").get(n) as { id: number } | undefined;
   if (found) return found.id;
-  return Number(db().prepare("INSERT INTO clients (name, industry) VALUES (?, ?)").run(n, clean(industry, 40) || "Not set").lastInsertRowid);
+  return Number((await db().prepare("INSERT INTO clients (name, industry) VALUES (?, ?)").run(n, clean(industry, 40) || "Not set")).lastInsertRowid);
 }
 
-export function addClient(v: Viewer, input: { name?: unknown; industry?: unknown }) {
+export async function addClient(v: Viewer, input: { name?: unknown; industry?: unknown }) {
   if (v.role !== "coo") throw new AccessDenied("sales", v.role);
   const name = clean(input.name, 80);
-  if (db().prepare("SELECT 1 FROM clients WHERE name = ? COLLATE NOCASE").get(name)) throw new Error(`${name} is already a client.`);
-  const id = clientId(name, clean(input.industry, 40));
-  audit({ actor: "user", viewer: v, action: `Added client ${name}`, scopes: ["sales"], outcome: "executed" });
+  if (await db().prepare("SELECT 1 FROM clients WHERE lower(name) = lower(?)").get(name)) throw new Error(`${name} is already a client.`);
+  const id = await clientId(name, clean(input.industry, 40));
+  await audit({ actor: "user", viewer: v, action: `Added client ${name}`, scopes: ["sales"], outcome: "executed" });
   return id;
 }
 
-export function updateClient(v: Viewer, id: number, input: { name?: unknown; industry?: unknown }) {
+export async function updateClient(v: Viewer, id: number, input: { name?: unknown; industry?: unknown }) {
   if (v.role !== "coo") throw new AccessDenied("sales", v.role);
   const name = clean(input.name, 80);
   if (name.length < 2) throw new Error("Write the company name.");
-  const dup = db().prepare("SELECT id FROM clients WHERE name = ? COLLATE NOCASE AND id != ?").get(name, id);
+  const dup = await db().prepare("SELECT id FROM clients WHERE lower(name) = lower(?) AND id != ?").get(name, id);
   if (dup) throw new Error(`${name} is already a client.`);
-  db().prepare("UPDATE clients SET name = ?, industry = ? WHERE id = ?").run(name, clean(input.industry, 40) || "Not set", id);
-  audit({ actor: "user", viewer: v, action: `Updated client #${id} (${name})`, scopes: ["sales"], outcome: "executed" });
+  await db().prepare("UPDATE clients SET name = ?, industry = ? WHERE id = ?").run(name, clean(input.industry, 40) || "Not set", id);
+  await audit({ actor: "user", viewer: v, action: `Updated client #${id} (${name})`, scopes: ["sales"], outcome: "executed" });
 }
 
 /* Projects ---------------------------------------------------------------- */
@@ -99,27 +99,27 @@ export type ProjectRow = {
   open_tasks: number;
 };
 
-export function listProjects(v: Viewer): ProjectRow[] {
+export async function listProjects(v: Viewer): Promise<ProjectRow[]> {
   assertCan(v, "projects");
-  return db()
+  return (await db()
     .prepare(
       `SELECT p.id, p.name, d.name AS department, e.name AS owner, p.owner_id, c.name AS client, p.start_date, p.due_date, p.status, p.progress, p.budget,
         (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status != 'done') AS open_tasks
        FROM projects p JOIN departments d ON d.id = p.department_id JOIN employees e ON e.id = p.owner_id LEFT JOIN clients c ON c.id = p.client_id
        ORDER BY p.status = 'completed', p.due_date`,
     )
-    .all().map(plain) as ProjectRow[];
+    .all()).map(plain) as ProjectRow[];
 }
 
 const canProjects = (v: Viewer) => {
   if (v.role !== "coo" && v.role !== "hr") throw new AccessDenied("projects", v.role);
 };
 
-export function addProject(v: Viewer, input: Record<string, unknown>) {
+export async function addProject(v: Viewer, input: Record<string, unknown>) {
   canProjects(v);
   const name = clean(input.name, 100);
   if (name.length < 3) throw new Error("Give the project a name.");
-  const owner = db()
+  const owner = await db()
     .prepare("SELECT e.id, e.department_id, e.name FROM employees e WHERE e.id = ? AND e.status != 'left'")
     .get(Number(input.owner_id)) as { id: number; department_id: number; name: string } | undefined;
   if (!owner) throw new Error("Pick who owns the project.");
@@ -127,29 +127,29 @@ export function addProject(v: Viewer, input: Record<string, unknown>) {
   const due = date(input.due_date, "due date");
   if (due < start) throw new Error("The due date is before the start date.");
   const client = clean(input.client, 80);
-  const cid = client ? (v.role === "coo" ? clientId(client) : (db().prepare("SELECT id FROM clients WHERE name = ? COLLATE NOCASE").get(client) as { id: number } | undefined)?.id) : null;
+  const cid = client ? (v.role === "coo" ? await clientId(client) : (await db().prepare("SELECT id FROM clients WHERE lower(name) = lower(?)").get(client) as { id: number } | undefined)?.id) : null;
   if (client && !cid) throw new Error(`${client} isn't a client yet. Ask the COO to add it.`);
   const budget = String(input.budget ?? "").trim() ? money(input.budget, "Budget") : null;
   const id = Number(
-    db()
+    (await db()
       .prepare("INSERT INTO projects (name, department_id, owner_id, client_id, start_date, due_date, status, progress, budget) VALUES (?, ?, ?, ?, ?, ?, 'active', 0, ?)")
-      .run(name, owner.department_id, owner.id, cid ?? null, start, due, budget).lastInsertRowid,
+      .run(name, owner.department_id, owner.id, cid ?? null, start, due, budget)).lastInsertRowid,
   );
-  audit({ actor: "user", viewer: v, action: `Created project ${name} (owner ${owner.name}, due ${due})`, scopes: ["projects"], outcome: "executed" });
+  await audit({ actor: "user", viewer: v, action: `Created project ${name} (owner ${owner.name}, due ${due})`, scopes: ["projects"], outcome: "executed" });
   return id;
 }
 
-export function updateProject(v: Viewer, id: number, input: { progress?: unknown; status?: unknown; due_date?: unknown }) {
+export async function updateProject(v: Viewer, id: number, input: { progress?: unknown; status?: unknown; due_date?: unknown }) {
   canProjects(v);
-  const p = db().prepare("SELECT name, progress, status, due_date FROM projects WHERE id = ?").get(id) as { name: string; progress: number; status: string; due_date: string } | undefined;
+  const p = await db().prepare("SELECT name, progress, status, due_date FROM projects WHERE id = ?").get(id) as { name: string; progress: number; status: string; due_date: string } | undefined;
   if (!p) throw new Error("That project no longer exists.");
   const progress = input.progress == null || input.progress === "" ? p.progress : Math.max(0, Math.min(100, Math.round(Number(input.progress))));
   const status = ["active", "on_hold", "completed"].includes(String(input.status)) ? String(input.status) : p.status;
   const due = input.due_date ? date(input.due_date, "due date") : p.due_date;
-  db()
+  await db()
     .prepare("UPDATE projects SET progress = ?, status = ?, due_date = ? WHERE id = ?")
     .run(status === "completed" ? 100 : progress, status, due, id);
-  audit({ actor: "user", viewer: v, action: `Updated project ${p.name}: ${status}, ${status === "completed" ? 100 : progress}%, due ${due}`, scopes: ["projects"], outcome: "executed" });
+  await audit({ actor: "user", viewer: v, action: `Updated project ${p.name}: ${status}, ${status === "completed" ? 100 : progress}%, due ${due}`, scopes: ["projects"], outcome: "executed" });
 }
 
 /* Invoices and payments ----------------------------------------------------- */
@@ -168,23 +168,23 @@ export type InvoiceRow = {
   days_overdue: number;
 };
 
-export function listInvoices(v: Viewer): InvoiceRow[] {
+export async function listInvoices(v: Viewer): Promise<InvoiceRow[]> {
   assertCan(v, "finance");
   const t = today();
   return (
-    db()
+    (await db()
       .prepare(
         `SELECT i.id, i.number, c.name AS client, p.name AS project, i.amount, i.paid_amount, i.issued_date, i.due_date, i.paid_date, i.status
          FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN projects p ON p.id = i.project_id
          ORDER BY i.status = 'paid', i.due_date DESC`,
       )
-      .all().map(plain) as Omit<InvoiceRow, "days_overdue">[]
+      .all()).map(plain) as Omit<InvoiceRow, "days_overdue">[]
   ).map((i) => ({ ...i, days_overdue: i.status !== "paid" && i.due_date < t ? Math.round((Date.parse(t) - Date.parse(i.due_date)) / 86_400_000) : 0 }));
 }
 
-export function addInvoice(v: Viewer, input: Record<string, unknown>) {
+export async function addInvoice(v: Viewer, input: Record<string, unknown>) {
   assertCan(v, "finance");
-  const cid = clientId(String(input.client ?? ""));
+  const cid = await clientId(String(input.client ?? ""));
   const amount = money(input.amount);
   if (!amount) throw new Error("Enter the invoice amount.");
   const issued = date(input.issued_date, "issue date");
@@ -193,29 +193,29 @@ export function addInvoice(v: Viewer, input: Record<string, unknown>) {
   const pid = Number(input.project_id) || null;
   let number = clean(input.number, 30);
   if (!number) {
-    const last = db().prepare("SELECT number FROM invoices WHERE number LIKE 'INV-%' ORDER BY id DESC LIMIT 1").get() as { number: string } | undefined;
+    const last = await db().prepare("SELECT number FROM invoices WHERE number LIKE 'INV-%' ORDER BY id DESC LIMIT 1").get() as { number: string } | undefined;
     number = `INV-${(Number(last?.number.slice(4)) || 1000) + 1}`;
   }
-  if (db().prepare("SELECT 1 FROM invoices WHERE number = ?").get(number)) throw new Error(`Invoice ${number} already exists.`);
-  db()
+  if (await db().prepare("SELECT 1 FROM invoices WHERE number = ?").get(number)) throw new Error(`Invoice ${number} already exists.`);
+  await db()
     .prepare("INSERT INTO invoices (number, client_id, project_id, amount, issued_date, due_date, status, paid_amount) VALUES (?, ?, ?, ?, ?, ?, 'unpaid', 0)")
     .run(number, cid, pid, amount, issued, due);
-  audit({ actor: "user", viewer: v, action: `Issued invoice ${number}: PKR ${amount.toLocaleString("en-PK")}, due ${due}`, scopes: ["finance"], outcome: "executed" });
+  await audit({ actor: "user", viewer: v, action: `Issued invoice ${number}: PKR ${amount.toLocaleString("en-PK")}, due ${due}`, scopes: ["finance"], outcome: "executed" });
   return number;
 }
 
 /** Records money received against an invoice; it becomes partial or paid. */
-export function recordPayment(v: Viewer, id: number, input: { amount: unknown; date?: unknown }) {
+export async function recordPayment(v: Viewer, id: number, input: { amount: unknown; date?: unknown }) {
   assertCan(v, "finance");
-  const inv = db().prepare("SELECT number, amount, paid_amount FROM invoices WHERE id = ?").get(id) as { number: string; amount: number; paid_amount: number } | undefined;
+  const inv = await db().prepare("SELECT number, amount, paid_amount FROM invoices WHERE id = ?").get(id) as { number: string; amount: number; paid_amount: number } | undefined;
   if (!inv) throw new Error("That invoice no longer exists.");
   const got = money(input.amount, "Payment");
   if (!got) throw new Error("Enter the amount received.");
   const paid = Math.min(inv.amount, inv.paid_amount + got);
   const on = input.date ? date(input.date, "payment date") : today();
   const status = paid >= inv.amount ? "paid" : "partial";
-  db().prepare("UPDATE invoices SET paid_amount = ?, status = ?, paid_date = ? WHERE id = ?").run(paid, status, on, id);
-  audit({ actor: "user", viewer: v, action: `Recorded PKR ${got.toLocaleString("en-PK")} received on ${inv.number} (${status})`, scopes: ["finance"], outcome: "executed" });
+  await db().prepare("UPDATE invoices SET paid_amount = ?, status = ?, paid_date = ? WHERE id = ?").run(paid, status, on, id);
+  await audit({ actor: "user", viewer: v, action: `Recorded PKR ${got.toLocaleString("en-PK")} received on ${inv.number} (${status})`, scopes: ["finance"], outcome: "executed" });
   return status;
 }
 
@@ -223,25 +223,25 @@ export function recordPayment(v: Viewer, id: number, input: { amount: unknown; d
 
 export type SalaryRow = { id: number; name: string; job_title: string; department: string; monthly_salary: number | null };
 
-export function salaryList(v: Viewer): SalaryRow[] {
+export async function salaryList(v: Viewer): Promise<SalaryRow[]> {
   assertCan(v, "payroll");
-  return db()
+  return (await db()
     .prepare(
       `SELECT e.id, e.name, e.job_title, d.name AS department, p.monthly_salary
        FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN payroll p ON p.employee_id = e.id
        WHERE e.status != 'left' ORDER BY d.id, e.name`,
     )
-    .all().map(plain) as SalaryRow[];
+    .all()).map(plain) as SalaryRow[];
 }
 
 /** Sets a monthly salary record. This only records the figure; it never pays or deducts anything. */
-export function setSalary(v: Viewer, employeeId: number, amount: unknown) {
+export async function setSalary(v: Viewer, employeeId: number, amount: unknown) {
   assertCan(v, "payroll");
   const n = money(amount, "Salary");
-  const e = db().prepare("SELECT name FROM employees WHERE id = ?").get(employeeId) as { name: string } | undefined;
+  const e = await db().prepare("SELECT name FROM employees WHERE id = ?").get(employeeId) as { name: string } | undefined;
   if (!e) throw new Error("That person isn't on the team.");
-  db().prepare("INSERT INTO payroll (employee_id, monthly_salary) VALUES (?, ?) ON CONFLICT(employee_id) DO UPDATE SET monthly_salary = excluded.monthly_salary").run(employeeId, n);
-  audit({ actor: "user", viewer: v, action: `Set ${e.name}'s monthly salary record`, scopes: ["payroll"], outcome: "executed" });
+  await db().prepare("INSERT INTO payroll (employee_id, monthly_salary) VALUES (?, ?) ON CONFLICT(employee_id) DO UPDATE SET monthly_salary = excluded.monthly_salary").run(employeeId, n);
+  await audit({ actor: "user", viewer: v, action: `Set ${e.name}'s monthly salary record`, scopes: ["payroll"], outcome: "executed" });
 }
 
 /* Leads and meetings ---------------------------------------------------------- */
@@ -264,29 +264,29 @@ export type LeadRow = {
 };
 
 /** Is this person someone who owns leads (client acquisition or lead generation)? */
-export function isSalesPerson(employeeId: number): boolean {
-  return !!(db().prepare("SELECT is_sales_agent FROM employees WHERE id = ?").get(employeeId) as { is_sales_agent: number } | undefined)?.is_sales_agent;
+export async function isSalesPerson(employeeId: number): Promise<boolean> {
+  return !!(await db().prepare("SELECT is_sales_agent FROM employees WHERE id = ?").get(employeeId) as { is_sales_agent: number } | undefined)?.is_sales_agent;
 }
 
 /** COO: everyone's leads. Sales people: their own. Anyone else: none. */
-function leadScope(v: Viewer): number | null {
+async function leadScope(v: Viewer): Promise<number | null> {
   if (v.role === "coo") return null;
-  if (v.role === "employee" && isSalesPerson(v.employeeId)) return v.employeeId;
+  if (v.role === "employee" && await isSalesPerson(v.employeeId)) return v.employeeId;
   throw new AccessDenied("sales", v.role);
 }
 
-export function listLeads(v: Viewer): LeadRow[] {
-  const own = leadScope(v);
-  const rows = db()
+export async function listLeads(v: Viewer): Promise<LeadRow[]> {
+  const own = await leadScope(v);
+  const rows = (await db()
     .prepare(
       `SELECT l.id, l.client_id, c.name AS company, c.industry, l.stage, l.value, l.created_at, l.updated_at, e.id AS eid, e.name AS ename, d.name AS dept
        FROM leads l JOIN clients c ON c.id = l.client_id JOIN employees e ON e.id = l.agent_id JOIN departments d ON d.id = e.department_id
-       WHERE (? IS NULL OR l.agent_id = ?)
+       WHERE (?::text IS NULL OR l.agent_id = ?)
        ORDER BY CASE l.stage WHEN 'meeting' THEN 0 WHEN 'proposal' THEN 1 WHEN 'contacted' THEN 2 WHEN 'new' THEN 3 WHEN 'won' THEN 4 ELSE 5 END, l.updated_at DESC, l.id`,
     )
-    .all(own, own).map(plain) as Record<string, unknown>[];
+    .all(own, own)).map(plain) as Record<string, unknown>[];
   const meet = db().prepare("SELECT id, booked_at, scheduled_for, outcome FROM meetings WHERE lead_id = ? ORDER BY scheduled_for DESC");
-  return rows.map((r) => ({
+  return Promise.all(rows.map(async (r) => ({
     id: r.id as number,
     client_id: r.client_id as number,
     company: r.company as string,
@@ -296,103 +296,103 @@ export function listLeads(v: Viewer): LeadRow[] {
     created_at: r.created_at as string,
     updated_at: r.updated_at as string,
     agent: { id: r.eid as number, name: r.ename as string, department: r.dept as string },
-    meetings: meet.all(r.id as number).map(plain) as MeetingRow[],
-  }));
+    meetings: (await meet.all(r.id as number)).map(plain) as MeetingRow[],
+  })));
 }
 
 /** People who can own leads (for the COO's "assign to" picker). */
-export function salesPeople(v: Viewer): { id: number; name: string; department: string }[] {
+export async function salesPeople(v: Viewer): Promise<{ id: number; name: string; department: string }[]> {
   assertCan(v, "sales");
-  return db()
+  return (await db()
     .prepare("SELECT e.id, e.name, d.name AS department FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.is_sales_agent = 1 AND e.status != 'left' ORDER BY d.id, e.name")
-    .all().map(plain) as { id: number; name: string; department: string }[];
+    .all()).map(plain) as { id: number; name: string; department: string }[];
 }
 
-function ownLead(v: Viewer, id: number) {
-  const own = leadScope(v);
-  const l = db().prepare("SELECT l.id, l.agent_id, l.client_id, l.stage, c.name AS company FROM leads l JOIN clients c ON c.id = l.client_id WHERE l.id = ?").get(id) as
+async function ownLead(v: Viewer, id: number) {
+  const own = await leadScope(v);
+  const l = await db().prepare("SELECT l.id, l.agent_id, l.client_id, l.stage, c.name AS company FROM leads l JOIN clients c ON c.id = l.client_id WHERE l.id = ?").get(id) as
     | { id: number; agent_id: number; client_id: number; stage: Stage; company: string }
     | undefined;
   if (!l || (own != null && l.agent_id !== own)) throw new Error("That lead isn't yours.");
   return l;
 }
 
-export function addLead(v: Viewer, input: Record<string, unknown>) {
-  const own = leadScope(v);
+export async function addLead(v: Viewer, input: Record<string, unknown>) {
+  const own = await leadScope(v);
   const agent = own ?? Number(input.agent_id);
-  const who = db().prepare("SELECT name, is_sales_agent FROM employees WHERE id = ?").get(agent) as { name: string; is_sales_agent: number } | undefined;
+  const who = await db().prepare("SELECT name, is_sales_agent FROM employees WHERE id = ?").get(agent) as { name: string; is_sales_agent: number } | undefined;
   if (!who?.is_sales_agent) throw new Error("Pick who owns this lead.");
   const stage = STAGES.includes(input.stage as Stage) ? (input.stage as Stage) : "new";
   const value = String(input.value ?? "").trim() ? money(input.value, "Deal value") : 0;
   const t = today();
-  const id = tx(() => {
-    const cid = clientId(String(input.company ?? ""), String(input.industry ?? ""));
-    return Number(db().prepare("INSERT INTO leads (client_id, agent_id, stage, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(cid, agent, stage, value, t, t).lastInsertRowid);
+  const id = await tx(async () => {
+    const cid = await clientId(String(input.company ?? ""), String(input.industry ?? ""));
+    return Number((await db().prepare("INSERT INTO leads (client_id, agent_id, stage, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(cid, agent, stage, value, t, t)).lastInsertRowid);
   });
   const company = clean(input.company, 80);
-  log(v.employeeId, agent, "lead", `${v.name} added lead ${company}${agent !== v.employeeId ? ` for ${who.name}` : ""}`);
-  audit({ actor: "user", viewer: v, action: `Added lead ${company} (${stage}) for ${who.name}`, scopes: ["sales"], outcome: "executed" });
+  await log(v.employeeId, agent, "lead", `${v.name} added lead ${company}${agent !== v.employeeId ? ` for ${who.name}` : ""}`);
+  await audit({ actor: "user", viewer: v, action: `Added lead ${company} (${stage}) for ${who.name}`, scopes: ["sales"], outcome: "executed" });
   return id;
 }
 
-export function updateLead(v: Viewer, id: number, input: { stage?: unknown; value?: unknown; company?: unknown; industry?: unknown; agent_id?: unknown }) {
-  const l = ownLead(v, id);
+export async function updateLead(v: Viewer, id: number, input: { stage?: unknown; value?: unknown; company?: unknown; industry?: unknown; agent_id?: unknown }) {
+  const l = await ownLead(v, id);
   const stage = STAGES.includes(input.stage as Stage) ? (input.stage as Stage) : l.stage;
   const t = today();
-  tx(() => {
+  await tx(async () => {
     const company = clean(input.company, 80);
     if (company && company.toLowerCase() !== l.company.toLowerCase()) {
       // Rename the company if only this lead uses it; otherwise move the lead to the named company.
-      const shared = (db().prepare("SELECT COUNT(*) AS n FROM leads WHERE client_id = ?").get(l.client_id) as { n: number }).n > 1;
-      const exists = db().prepare("SELECT id FROM clients WHERE name = ? COLLATE NOCASE").get(company) as { id: number } | undefined;
-      if (exists) db().prepare("UPDATE leads SET client_id = ? WHERE id = ?").run(exists.id, id);
-      else if (shared) db().prepare("UPDATE leads SET client_id = ? WHERE id = ?").run(clientId(company), id);
-      else db().prepare("UPDATE clients SET name = ? WHERE id = ?").run(company, l.client_id);
+      const shared = (await db().prepare("SELECT COUNT(*) AS n FROM leads WHERE client_id = ?").get(l.client_id) as { n: number }).n > 1;
+      const exists = await db().prepare("SELECT id FROM clients WHERE lower(name) = lower(?)").get(company) as { id: number } | undefined;
+      if (exists) await db().prepare("UPDATE leads SET client_id = ? WHERE id = ?").run(exists.id, id);
+      else if (shared) await db().prepare("UPDATE leads SET client_id = ? WHERE id = ?").run(await clientId(company), id);
+      else await db().prepare("UPDATE clients SET name = ? WHERE id = ?").run(company, l.client_id);
     }
     if (input.industry !== undefined && clean(input.industry, 40)) {
-      db().prepare("UPDATE clients SET industry = ? WHERE id = (SELECT client_id FROM leads WHERE id = ?)").run(clean(input.industry, 40), id);
+      await db().prepare("UPDATE clients SET industry = ? WHERE id = (SELECT client_id FROM leads WHERE id = ?)").run(clean(input.industry, 40), id);
     }
     const value = input.value === undefined || String(input.value).trim() === "" ? null : money(input.value, "Deal value");
     const agent = v.role === "coo" && Number(input.agent_id) ? Number(input.agent_id) : null;
-    if (agent && !isSalesPerson(agent)) throw new Error("That person doesn't handle leads.");
-    db()
+    if (agent && !await isSalesPerson(agent)) throw new Error("That person doesn't handle leads.");
+    await db()
       .prepare("UPDATE leads SET stage = ?, value = COALESCE(?, value), agent_id = COALESCE(?, agent_id), updated_at = ? WHERE id = ?")
       .run(stage, value, agent, t, id);
   });
-  if (stage !== l.stage) log(v.employeeId, l.agent_id, "lead", `${v.name} moved ${clean(input.company, 80) || l.company} to ${stage}`);
-  audit({ actor: "user", viewer: v, action: `Updated lead #${id} (${stage})`, scopes: ["sales"], outcome: "executed" });
+  if (stage !== l.stage) await log(v.employeeId, l.agent_id, "lead", `${v.name} moved ${clean(input.company, 80) || l.company} to ${stage}`);
+  await audit({ actor: "user", viewer: v, action: `Updated lead #${id} (${stage})`, scopes: ["sales"], outcome: "executed" });
 }
 
 /** Books a meeting on a lead; the lead moves to the meeting stage if it was earlier in the pipeline. */
-export function bookMeeting(v: Viewer, leadId: number, when: unknown) {
-  const l = ownLead(v, leadId);
+export async function bookMeeting(v: Viewer, leadId: number, when: unknown) {
+  const l = await ownLead(v, leadId);
   const on = date(when, "meeting date");
   const t = today();
-  tx(() => {
-    db().prepare("INSERT INTO meetings (lead_id, agent_id, client_id, booked_at, scheduled_for, outcome) VALUES (?, ?, ?, ?, ?, NULL)").run(leadId, l.agent_id, l.client_id, t, on);
-    if (["new", "contacted"].includes(l.stage)) db().prepare("UPDATE leads SET stage = 'meeting', updated_at = ? WHERE id = ?").run(t, leadId);
+  await tx(async () => {
+    await db().prepare("INSERT INTO meetings (lead_id, agent_id, client_id, booked_at, scheduled_for, outcome) VALUES (?, ?, ?, ?, ?, NULL)").run(leadId, l.agent_id, l.client_id, t, on);
+    if (["new", "contacted"].includes(l.stage)) await db().prepare("UPDATE leads SET stage = 'meeting', updated_at = ? WHERE id = ?").run(t, leadId);
   });
-  log(v.employeeId, l.agent_id, "meeting", `${v.name} booked a meeting with ${l.company} for ${on}`);
-  audit({ actor: "user", viewer: v, action: `Booked a meeting with ${l.company} on ${on}`, scopes: ["sales"], outcome: "executed" });
+  await log(v.employeeId, l.agent_id, "meeting", `${v.name} booked a meeting with ${l.company} for ${on}`);
+  await audit({ actor: "user", viewer: v, action: `Booked a meeting with ${l.company} on ${on}`, scopes: ["sales"], outcome: "executed" });
 }
 
-export function setMeetingOutcome(v: Viewer, meetingId: number, outcome: unknown) {
-  const m = db().prepare("SELECT lead_id FROM meetings WHERE id = ?").get(meetingId) as { lead_id: number } | undefined;
+export async function setMeetingOutcome(v: Viewer, meetingId: number, outcome: unknown) {
+  const m = await db().prepare("SELECT lead_id FROM meetings WHERE id = ?").get(meetingId) as { lead_id: number } | undefined;
   if (!m) throw new Error("That meeting no longer exists.");
-  const l = ownLead(v, m.lead_id);
+  const l = await ownLead(v, m.lead_id);
   const o = ["held", "no_show", "rescheduled"].includes(String(outcome)) ? String(outcome) : null;
-  db().prepare("UPDATE meetings SET outcome = ? WHERE id = ?").run(o, meetingId);
-  audit({ actor: "user", viewer: v, action: `Meeting with ${l.company}: ${o ?? "upcoming"}`, scopes: ["sales"], outcome: "executed" });
+  await db().prepare("UPDATE meetings SET outcome = ? WHERE id = ?").run(o, meetingId);
+  await audit({ actor: "user", viewer: v, action: `Meeting with ${l.company}: ${o ?? "upcoming"}`, scopes: ["sales"], outcome: "executed" });
 }
 
 /* Team roster (HR and the COO) ------------------------------------------------ */
 
 export type RosterRow = { id: number; name: string; job_title: string; department_id: number; department: string; handles_leads: boolean; role: string };
 
-export function roster(v: Viewer): { people: RosterRow[]; departments: { id: number; name: string }[] } {
+export async function roster(v: Viewer): Promise<{ people: RosterRow[]; departments: { id: number; name: string }[] }> {
   if (v.role !== "hr" && v.role !== "coo") throw new AccessDenied("people", v.role);
   const people = (
-    db()
+    await db()
       .prepare(
         `SELECT e.id, e.name, e.job_title, e.department_id, d.name AS department, e.is_sales_agent,
           COALESCE((SELECT role FROM users u WHERE u.employee_id = e.id ORDER BY CASE role WHEN 'coo' THEN 0 WHEN 'hr' THEN 1 ELSE 2 END LIMIT 1), 'employee') AS role
@@ -408,21 +408,21 @@ export function roster(v: Viewer): { people: RosterRow[]; departments: { id: num
     handles_leads: !!r.is_sales_agent,
     role: r.role as string,
   }));
-  const departments = db().prepare("SELECT id, name FROM departments ORDER BY id").all().map(plain) as { id: number; name: string }[];
+  const departments = (await db().prepare("SELECT id, name FROM departments ORDER BY id").all()).map(plain) as { id: number; name: string }[];
   return { people, departments };
 }
 
 /** Name, designation, department and whether the person owns leads. */
-export function updateEmployee(v: Viewer, id: number, input: Record<string, unknown>) {
+export async function updateEmployee(v: Viewer, id: number, input: Record<string, unknown>) {
   if (v.role !== "hr" && v.role !== "coo") throw new AccessDenied("people", v.role);
-  const e = db().prepare("SELECT name, job_title, department_id FROM employees WHERE id = ?").get(id) as { name: string; job_title: string; department_id: number } | undefined;
+  const e = await db().prepare("SELECT name, job_title, department_id FROM employees WHERE id = ?").get(id) as { name: string; job_title: string; department_id: number } | undefined;
   if (!e) throw new Error("That person isn't on the team.");
   const name = clean(input.name, 60);
   const title = clean(input.job_title, 60);
   if (name.length < 2 || title.length < 2) throw new Error("Write the name and designation.");
   const dept = Number(input.department_id);
-  if (!db().prepare("SELECT 1 FROM departments WHERE id = ?").get(dept)) throw new Error("Pick a department.");
+  if (!await db().prepare("SELECT 1 FROM departments WHERE id = ?").get(dept)) throw new Error("Pick a department.");
   const leads = input.handles_leads === "on" ? 1 : 0;
-  db().prepare("UPDATE employees SET name = ?, job_title = ?, department_id = ?, is_sales_agent = ? WHERE id = ?").run(name, title, dept, leads, id);
-  audit({ actor: "user", viewer: v, action: `Updated ${name}: ${title}, department #${dept}${leads ? ", handles leads" : ""}`, scopes: ["people"], outcome: "executed" });
+  await db().prepare("UPDATE employees SET name = ?, job_title = ?, department_id = ?, is_sales_agent = ? WHERE id = ?").run(name, title, dept, leads, id);
+  await audit({ actor: "user", viewer: v, action: `Updated ${name}: ${title}, department #${dept}${leads ? ", handles leads" : ""}`, scopes: ["people"], outcome: "executed" });
 }

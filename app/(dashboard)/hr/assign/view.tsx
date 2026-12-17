@@ -12,8 +12,8 @@ export default async function AssignView({ searchParams }: { searchParams: Promi
   const person = (Array.isArray(raw) ? raw[0] : raw)?.trim() || undefined;
   const t = today();
 
-  const people = assignablePeople(v).map(toStaff);
-  const tasks = listWork(v).map((x) => toAssignedTask(x, t));
+  const people = (await assignablePeople(v)).map(toStaff);
+  const tasks = (await listWork(v)).map((x) => toAssignedTask(x, t));
   const open = new Map<number, number>();
   for (const x of tasks) if (x.status !== "done") open.set(x.assignee.id, (open.get(x.assignee.id) ?? 0) + 1);
   // What HR assigned most recently, newest first.
@@ -26,7 +26,7 @@ export default async function AssignView({ searchParams }: { searchParams: Promi
     <AssignForm
       initialPerson={person}
       people={people}
-      projects={activeProjects(v)}
+      projects={await activeProjects(v)}
       openCounts={Object.fromEntries(open)}
       recent={recent}
     />

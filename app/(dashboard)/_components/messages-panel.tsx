@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { ChatMessage, ChatPerson, ChatRole, ChatThread } from "@/lib/erp/chat";
+import type { ChatMessage, ChatPerson, ChatQuote, ChatRole, ChatThread } from "@/lib/erp/chat";
 import { chatState, sendChat, startDm, type ChatArea, type ChatState } from "../chat-actions";
 import { toPerson } from "../coo/_components/erp-ui";
 import { AvatarChip } from "./avatar";
@@ -57,6 +57,9 @@ function ThreadAvatar({ t, size = "h-11 w-11" }: { t: ChatThread; size?: string 
   );
 }
 
+/** A message on its way to the server, shown at once so nothing seems to vanish while it sends. */
+type Pending = { key: number; threadId: number; body: string; reply: ChatQuote | null };
+
 /** Team chat: group threads (everyone, departments) and direct messages, saved in the database. */
 export function MessagesPanel({ area, initial, people }: { area: ChatArea; initial: ChatState; people: ChatPerson[] }) {
   const [state, setState] = useState(initial);
@@ -67,26 +70,48 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
   const [mobileThread, setMobileThread] = useState(false);
   const [filter, setFilter] = useState("");
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sending, startSend] = useTransition();
+  const [error, setError] = useState<string | null>(initial.error ?? null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [, startSend] = useTransition();
   const scroller = useRef<HTMLDivElement>(null);
   // The open thread, read by the poller (kept in a ref so the interval needn't restart).
   const activeRef = useRef(initial.activeId);
+  // Every load gets a number; only the newest one may update the screen, so a slow
+  // background refresh can never overwrite a chat just opened or a message just sent.
+  const seq = useRef(0);
+  const sendsInFlight = useRef(0);
+  const pendingKey = useRef(0);
+
+  async function load(fetch: () => Promise<ChatState>): Promise<ChatState | null> {
+    const n = ++seq.current;
+    const next = await fetch();
+    if (n !== seq.current) return null;
+    activeRef.current = next.activeId;
+    setState(next);
+    return next;
+  }
 
   const active = state.threads.find((t) => t.id === state.activeId) ?? null;
   const q = filter.toLowerCase();
   const visible = state.threads.filter((t) => t.name.toLowerCase().includes(q));
   const newPeople = picking ? people.filter((p) => p.name.toLowerCase().includes(q)) : [];
+  // HR and the COO see the whole team under their chats, to message anyone privately in one click.
+  const dmWith = new Set(state.threads.flatMap((t) => (t.kind === "dm" && t.person ? [t.person.id] : [])));
+  const team = area === "crew" ? [] : people.filter((p) => !dmWith.has(p.id) && p.name.toLowerCase().includes(q));
+  const pendingHere = pending.filter((p) => p.threadId === state.activeId);
 
   // Poll for new messages while the tab is visible.
   useEffect(() => {
     const tick = async () => {
-      if (document.visibilityState !== "visible") return;
-      const id = activeRef.current;
-      const next = await chatState(area, id);
-      if (activeRef.current === id) {
+      if (document.visibilityState !== "visible" || sendsInFlight.current) return;
+      const n = ++seq.current;
+      try {
+        const next = await chatState(area, activeRef.current);
+        if (n !== seq.current) return; // something newer was loaded meanwhile
         activeRef.current = next.activeId;
         setState(next);
+      } catch {
+        // offline or signed out: try again on the next tick
       }
     };
     const t = setInterval(tick, POLL_MS);
@@ -97,7 +122,7 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [state.activeId, lastId]);
+  }, [state.activeId, lastId, pendingHere.length]);
 
   function reply(m: ChatMessage) {
     setReplyTo(m);
@@ -118,7 +143,7 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
     setMobileThread(true);
     setState((s) => ({ ...s, activeId: id, messages: [] }));
     activeRef.current = id;
-    setState(await chatState(area, id));
+    await load(() => chatState(area, id));
   }
 
   async function dm(p: { id: number }) {
@@ -126,9 +151,12 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
     setPicking(false);
     setFilter("");
     setMobileThread(true);
-    const next = await startDm(area, p.id);
-    activeRef.current = next.activeId;
-    setState(next);
+    setError(null);
+    try {
+      await load(() => startDm(area, p.id));
+    } catch {
+      setError("Couldn't open that chat. Try again.");
+    }
   }
 
   function send(e: React.FormEvent) {
@@ -139,15 +167,26 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
     setDraft("");
     setReplyTo(null);
     setError(null);
+    const key = ++pendingKey.current;
+    const threadId = active.id;
+    setPending((p) => [...p, { key, threadId, body: text, reply: quoting ? { id: quoting.id, body: quoting.body.slice(0, 160), sender: quoting.sender.name, mine: quoting.mine } : null }]);
+    sendsInFlight.current++;
     startSend(async () => {
-      const next = await sendChat(area, active.id, text, quoting?.id ?? null);
-      if (next.error) {
-        setError(next.error);
+      try {
+        const next = await load(() => sendChat(area, threadId, text, quoting?.id ?? null));
+        if (next?.error) {
+          setError(next.error);
+          setDraft(text);
+          setReplyTo(quoting);
+        }
+      } catch {
+        setError("Couldn't send. Check your connection and try again.");
         setDraft(text);
         setReplyTo(quoting);
+      } finally {
+        sendsInFlight.current--;
+        setPending((p) => p.filter((x) => x.key !== key));
       }
-      activeRef.current = next.activeId;
-      setState(next);
     });
   }
 
@@ -242,7 +281,29 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
                   </li>
                 );
               })}
-              {visible.length === 0 ? <li className="px-3 py-6 text-center text-[0.76rem] font-bold text-[#1b1d45]/45">No chats match “{filter}”.</li> : null}
+              {visible.length === 0 && team.length === 0 ? <li className="px-3 py-6 text-center text-[0.76rem] font-bold text-[#1b1d45]/45">No chats match “{filter}”.</li> : null}
+              {team.length ? (
+                <li aria-hidden="true" className="px-3 pb-1 pt-4 text-[0.64rem] font-extrabold uppercase tracking-wider text-[#1b1d45]/40">
+                  Team · message privately
+                </li>
+              ) : null}
+              {team.map((p) => (
+                <li key={`p${p.id}`}>
+                  <button type="button" onClick={() => dm(p)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-white/80">
+                    <AvatarChip person={toPerson(p.name, p.avatar)} size="h-10 w-10" />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate text-[0.84rem] font-extrabold text-[var(--bz-ink)]">
+                        {p.name}
+                        <RoleTag role={p.role} />
+                      </span>
+                      <span className="block truncate text-[0.7rem] font-semibold text-[#1b1d45]/50">
+                        {p.job_title} · {p.department}
+                      </span>
+                    </span>
+                    <Icon name="chat" className="h-4 w-4 shrink-0 text-[#1b1d45]/35" strokeWidth={2.2} />
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -267,7 +328,7 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
             </header>
 
             <div ref={scroller} className="bz-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-              {state.messages.length === 0 ? (
+              {state.messages.length === 0 && pendingHere.length === 0 ? (
                 <p className="m-auto mt-10 max-w-[300px] text-center text-[0.8rem] font-semibold text-[#1b1d45]/50">
                   {active.kind === "group" ? `Say hello to ${active.name}.` : `Start your conversation with ${active.name}.`}
                 </p>
@@ -341,6 +402,22 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
                     </div>
                   );
                 })}
+                {pendingHere.map((p) => (
+                  <div key={p.key} className="flex flex-row-reverse items-end gap-2" aria-live="polite">
+                    <div className="min-w-0 max-w-[78%] text-right">
+                      <div className="inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[var(--bz-ink)] px-4 py-2.5 text-left text-[0.82rem] font-bold leading-relaxed text-white opacity-70 shadow-sm">
+                        {p.reply ? (
+                          <span className="mb-1.5 block w-full rounded-lg border-l-[3px] border-[#e5bd2e] bg-white/10 px-2.5 py-1.5 text-[0.72rem] leading-snug text-white/80">
+                            <span className="block font-extrabold text-[#e5bd2e]">{p.reply.mine ? "You" : p.reply.sender}</span>
+                            <span className="line-clamp-2 font-semibold">{p.reply.body}</span>
+                          </span>
+                        ) : null}
+                        {p.body}
+                        <span className="mt-1 block text-[0.6rem] font-bold text-white/55">Sending…</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -372,7 +449,7 @@ export function MessagesPanel({ area, initial, people }: { area: ChatArea; initi
                   className="min-w-0 flex-1 bg-transparent text-[0.84rem] font-semibold text-[var(--bz-ink)] outline-none placeholder:text-[#1b1d45]/40"
                 />
               </label>
-              <button type="submit" aria-label="Send" disabled={!draft.trim() || sending} className="bz-glow-btn grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40">
+              <button type="submit" aria-label="Send" disabled={!draft.trim()} className="bz-glow-btn grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40">
                 <Icon name="send" className="h-4 w-4" />
               </button>
             </form>

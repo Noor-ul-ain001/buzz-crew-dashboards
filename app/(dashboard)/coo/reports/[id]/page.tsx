@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default async function ReportPage({ params }: PageProps<"/coo/reports/[id]">) {
   const v = await requireRole("coo");
   const { id } = await params;
-  const r = getReport(v, Number(id));
+  const r = await getReport(v, Number(id));
   if (!r) notFound();
   const c = r.content;
 

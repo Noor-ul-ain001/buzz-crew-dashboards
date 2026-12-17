@@ -23,11 +23,11 @@ const tints = ["#c0563f", "#6b3f98", "#3f97ab", "#8a6a0c"];
 export default async function CrewDeskPage() {
   const v = await requireRole("employee");
   const t = today();
-  const raw = listWork(v);
+  const raw = await listWork(v);
   const tasks = raw.map((x) => toAssignedTask(x, t));
   const completedOn = new Map(raw.map((x) => [x.id, x.completed_at]));
   const open = tasks.filter((x) => x.status !== "done");
-  const att = myToday(v);
+  const att = await myToday(v);
   const weekAgo = iso(addDays(todayDate(), -6));
   const doneWeek = raw.filter((x) => x.status === "done" && (x.completed_at ?? "") >= weekAgo).length;
   const onTime = raw.filter((x) => x.status === "done" && x.completed_at && x.completed_at <= x.due_date).length;
@@ -62,7 +62,7 @@ export default async function CrewDeskPage() {
                 { label: "Open tasks", value: String(open.length) },
                 { label: "Done on time", value: `${onTime} / ${doneAll}` },
               ]}
-              points={completionsByDay(v)}
+              points={await completionsByDay(v)}
             />
           </div>
           <div className="lg:mt-auto">

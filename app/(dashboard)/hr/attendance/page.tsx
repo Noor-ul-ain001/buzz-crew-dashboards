@@ -9,5 +9,5 @@ export const metadata: Metadata = {
 
 export default async function HrAttendancePage() {
   const v = await requireRole("hr");
-  return <TeamPulsePage seed={7} title="Attendance & activity" team={teamToday(v)} activity={recentActivity(v, 40)} />;
+  return <TeamPulsePage seed={7} title="Attendance & activity" team={await teamToday(v)} activity={await recentActivity(v, 40)} message="/hr/messages" selfId={v.employeeId} />;
 }

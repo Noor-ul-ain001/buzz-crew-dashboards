@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveLogin } from "@/lib/auth/accounts";
 import { fetchIdentity, isProvider, OAuthError, providerLabel } from "@/lib/auth/oauth";
 import { OAUTH_COOKIE, readOAuthCookie, redirectUriFor, setSessionCookie } from "@/lib/auth/session";
-import { homeFor } from "@/lib/auth/token";
+import { REQUEST_COOKIE, REQUEST_TTL_S, homeFor, signRequest } from "@/lib/auth/token";
 import { audit } from "@/lib/erp/audit";
 
 /** GET /auth/<provider>/callback: the provider sends the browser back here with a one-time code. */
@@ -25,12 +25,19 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/auth/[provider]/
 
   try {
     const identity = await fetchIdentity(provider, code, redirectUriFor(req, provider), saved.verifier);
-    const result = resolveLogin(identity);
-    if (result.kind === "pending") return back(`notice=pending&email=${encodeURIComponent(identity.email.toLowerCase())}`);
+    const result = await resolveLogin(identity);
+    if (result.kind === "pending") {
+      // Off to "About you": a signed cookie proves this browser made the request, so it may fill in the details.
+      const email = identity.email.toLowerCase();
+      const res = NextResponse.redirect(new URL(`/sign-up?notice=pending&email=${encodeURIComponent(email)}`, req.url));
+      res.cookies.delete({ name: OAUTH_COOKIE, path: "/auth" });
+      res.cookies.set(REQUEST_COOKIE, signRequest(email), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: REQUEST_TTL_S });
+      return res;
+    }
     if (result.kind === "declined") return back("error=declined");
 
     const { user } = result;
-    audit({
+    await audit({
       actor: "user",
       viewer: { userId: user.id, employeeId: user.employee_id, role: user.role, name: user.name, email: user.email },
       action: `Signed in with ${providerLabel[provider]}`,

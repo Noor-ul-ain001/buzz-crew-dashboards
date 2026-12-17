@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import { db } from "./db";
 import { addDays, iso, todayDate } from "./dates";
 
 /**
@@ -44,54 +44,47 @@ const ID = Object.fromEntries(staff.map((s, i) => [s.key, i + 1])) as Record<str
 /** Placeholder email for each seeded account; the part before "@" is also how CREW_LOGINS finds the employee. */
 export const emailFor = (name: string) => `${name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@buzzcrew.example`;
 
-export function seed(db: DatabaseSync) {
+export async function seed() {
   const t0 = todayDate();
   const day = (n: number) => iso(addDays(t0, n));
+  const run = (sql: string, ...params: unknown[]) => db().prepare(sql).run(...params);
 
-  db.exec("BEGIN");
-  try {
-    const insDept = db.prepare("INSERT INTO departments (id, name) VALUES (?, ?)");
-    departments.forEach((d, i) => insDept.run(i + 1, d));
-    const deptId = (d: Dept) => departments.indexOf(d) + 1;
+  // Runs inside the setup transaction (see lib/erp/db.ts).
+  for (const [i, d] of departments.entries()) await run("INSERT INTO departments (id, name) VALUES (?, ?)", i + 1, d);
+  const deptId = (d: Dept) => departments.indexOf(d) + 1;
 
-    const insEmp = db.prepare(
+  for (const [i, s] of staff.entries()) {
+    await run(
       "INSERT INTO employees (id, name, email, job_title, department_id, manager_id, hire_date, status, is_sales_agent, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+      i + 1, s.name, emailFor(s.name), s.title, deptId(s.dept), s.manager ? ID[s.manager] : null, day(-s.hired), s.agent ? 1 : 0, JSON.stringify(s.avatar),
     );
-    staff.forEach((s, i) => {
-      insEmp.run(i + 1, s.name, emailFor(s.name), s.title, deptId(s.dept), s.manager ? ID[s.manager] : null, day(-s.hired), s.agent ? 1 : 0, JSON.stringify(s.avatar));
-    });
-    const heads: Record<Dept, string> = {
-      Executive: "coo",
-      "Client Acquisition": "samreen",
-      "Lead Generation": "nazish",
-      Content: "umama",
-      Design: "aneeqa",
-      Development: "noor",
-      Video: "mohemin",
-      "Social Media": "yashab",
-      People: "sunainah",
-    };
-    const setHead = db.prepare("UPDATE departments SET head_id = ? WHERE id = ?");
-    for (const d of departments) setHead.run(ID[heads[d]], deptId(d));
-
-    // One account per person, with a placeholder email and no password. Nobody can sign in with these:
-    // sign-in is Google / GitHub / Facebook only, and an account is linked to a real, verified email
-    // on first sign-in (COO_EMAIL / HR_EMAIL) or when HR or the COO approves an access request.
-    const insUser = db.prepare("INSERT INTO users (email, password_hash, role, employee_id) VALUES (?, '', ?, ?)");
-    for (const s of staff) insUser.run(emailFor(s.name), s.key === "coo" ? "coo" : s.key === "sunainah" ? "hr" : "employee", ID[s.key]);
-
-    // Nazish starts with 10 leads; rename the companies from the Leads page.
-    const insClient = db.prepare("INSERT INTO clients (name, industry) VALUES (?, 'Not set')");
-    const insLead = db.prepare("INSERT INTO leads (client_id, agent_id, stage, value, created_at, updated_at) VALUES (?, ?, 'new', 0, ?, ?)");
-    for (let i = 1; i <= 10; i++) insLead.run(Number(insClient.run(`Prospect ${i}`).lastInsertRowid), ID.nazish, iso(t0), iso(t0));
-
-    db.prepare("INSERT INTO meta (key, value) VALUES ('seeded_on', ?)").run(iso(t0));
-    db.prepare(
-      "INSERT INTO audit_log (at, actor_type, actor_name, action, data_scopes, outcome) VALUES (?, 'system', 'ERP', 'Database created with the team roster', 'all', 'executed')",
-    ).run(new Date().toISOString());
-    db.exec("COMMIT");
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
   }
+  const heads: Record<Dept, string> = {
+    Executive: "coo",
+    "Client Acquisition": "samreen",
+    "Lead Generation": "nazish",
+    Content: "umama",
+    Design: "aneeqa",
+    Development: "noor",
+    Video: "mohemin",
+    "Social Media": "yashab",
+    People: "sunainah",
+  };
+  for (const d of departments) await run("UPDATE departments SET head_id = ? WHERE id = ?", ID[heads[d]], deptId(d));
+
+  // One account per person, with a placeholder email and no password. The placeholder is replaced by a
+  // real email on first sign-in (COO_EMAIL / HR_EMAIL / CREW_LOGINS) or when HR or the COO approves an access request.
+  for (const s of staff) await run("INSERT INTO users (email, password_hash, role, employee_id) VALUES (?, '', ?, ?)", emailFor(s.name), s.key === "coo" ? "coo" : s.key === "sunainah" ? "hr" : "employee", ID[s.key]);
+
+  // Nazish starts with 10 leads; rename the companies from the Leads page.
+  for (let i = 1; i <= 10; i++) {
+    const client = await run("INSERT INTO clients (name, industry) VALUES (?, 'Not set')", `Prospect ${i}`);
+    await run("INSERT INTO leads (client_id, agent_id, stage, value, created_at, updated_at) VALUES (?, ?, 'new', 0, ?, ?)", client.lastInsertRowid, ID.nazish, iso(t0), iso(t0));
+  }
+
+  await run("INSERT INTO meta (key, value) VALUES ('seeded_on', ?)", iso(t0));
+  await run(
+    "INSERT INTO audit_log (at, actor_type, actor_name, action, data_scopes, outcome) VALUES (?, 'system', 'ERP', 'Database created with the team roster', 'all', 'executed')",
+    new Date().toISOString(),
+  );
 }

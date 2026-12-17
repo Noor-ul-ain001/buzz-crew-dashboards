@@ -86,8 +86,8 @@ function ReportCard({ meta, r }: { meta: (typeof kinds)[number]; r: Report | nul
 
 export default async function CooReportsPage() {
   const v = await requireRole("coo");
-  const latest = Object.fromEntries(kinds.map((k) => [k.kind, latestReport(v, k.kind)])) as Record<ReportKind, Report | null>;
-  const recent = listReports(v, 12);
+  const latest = Object.fromEntries(await Promise.all(kinds.map(async (k) => [k.kind, await latestReport(v, k.kind)]))) as Record<ReportKind, Report | null>;
+  const recent = await listReports(v, 12);
 
   return (
     <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0">

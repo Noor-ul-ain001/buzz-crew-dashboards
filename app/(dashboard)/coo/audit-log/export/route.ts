@@ -12,8 +12,8 @@ export async function GET() {
   const v = await getViewer();
   if (!v || v.role !== "coo") return new Response("Forbidden", { status: 403 });
   assertCan(v, "governance");
-  const { rows } = listAudit("all", 100_000);
-  audit({ actor: "user", viewer: v, action: "Exported the audit log", scopes: ["governance"], outcome: "read" });
+  const { rows } = await listAudit("all", 100_000);
+  await audit({ actor: "user", viewer: v, action: "Exported the audit log", scopes: ["governance"], outcome: "read" });
   const head = ["id", "at", "actor_type", "actor_name", "action", "data_scopes", "outcome", "detail"];
   const body = rows.map((r) => [r.id, r.at, r.actor_type, r.actor_name, r.action, r.data_scopes, r.outcome, r.detail].map(csv).join(","));
   return new Response([head.join(","), ...body].join("\n"), {

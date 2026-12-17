@@ -31,12 +31,12 @@ export default async function CooOverviewPage() {
   const v = await requireRole("coo");
 
   // Daily automation: recommendations now (fast, rule-based), reports after the response.
-  refreshRecommendations(v);
+  await refreshRecommendations(v);
   after(() => runScheduled(v).catch(() => undefined));
 
-  const snap = companySnapshot(v);
-  const approvals = listApprovals(v, { status: "pending" });
-  const daily = latestReport(v, "daily");
+  const snap = await companySnapshot(v);
+  const approvals = await listApprovals(v, { status: "pending" });
+  const daily = await latestReport(v, "daily");
   const first = v.name.split(" ")[0];
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";

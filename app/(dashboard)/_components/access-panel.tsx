@@ -33,7 +33,7 @@ export function AccessPanel({ requests, people, departments, roles, viewerEmail 
           Access
         </h1>
         <p className="text-[0.75rem] font-semibold text-[var(--bz-muted)]">
-          People who sign up wait here until you link them to an employee and approve them. Then they sign in with the email and password they chose.
+          People who sign up wait here with the name, position and department they gave. Link them to an employee (or add them as a new one) and approve; then they sign in the way they signed up.
         </p>
       </header>
 
@@ -126,7 +126,8 @@ function RequestCard({
 }) {
   // Guess the employee from the name they gave.
   const guess = r.name ? unlinked.find((p) => p.name.toLowerCase() === r.name!.toLowerCase()) : undefined;
-  const [link, setLink] = useState<string>(guess ? String(guess.id) : unlinked.length ? String(unlinked[0].id) : "new");
+  // Someone new to the roster (no name match) starts as a new employee, using the details they gave.
+  const [link, setLink] = useState<string>(guess ? String(guess.id) : r.job_title || !unlinked.length ? "new" : String(unlinked[0].id));
   const [, action, pending] = useActionState<ActionResult, FormData>(async (prev, form) => {
     const res = await approveAccessAction(prev, form);
     onDone(res);
@@ -138,6 +139,11 @@ function RequestCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[0.86rem] font-extrabold">{r.name ?? r.email}</p>
+          {r.job_title || r.department ? (
+            <p className="truncate text-[0.76rem] font-bold text-[var(--bz-violet)]">{[r.job_title, r.department].filter(Boolean).join(" · ")}</p>
+          ) : (
+            <p className="text-[0.72rem] font-bold text-[#8a6a00]">Hasn&apos;t said who they are yet</p>
+          )}
           <p className="truncate text-[0.7rem] font-semibold text-[#1b1d45]/55">
             {r.email} · {r.provider === "password" ? "signed up with a password (email not verified)" : `verified by ${r.provider[0].toUpperCase() + r.provider.slice(1)}`}
           </p>
@@ -150,6 +156,8 @@ function RequestCard({
           </span>
         )}
       </div>
+
+      {r.about ? <p className="mt-2 rounded-xl bg-[#1b1d45]/[0.04] px-3 py-2 text-[0.76rem] font-semibold italic text-[#1b1d45]/70">&ldquo;{r.about}&rdquo;</p> : null}
 
       <form action={action} className="mt-3 grid gap-2 sm:grid-cols-[1fr_140px]">
         <input type="hidden" name="id" value={r.id} />
@@ -172,12 +180,12 @@ function RequestCard({
         {link === "new" ? (
           <>
             <input name="name" defaultValue={r.name ?? ""} placeholder="Full name" className={field} required />
-            <select name="department" className={field} aria-label="Department" defaultValue={departments[0]}>
+            <select name="department" className={field} aria-label="Department" defaultValue={r.department && departments.includes(r.department) ? r.department : departments[0]}>
               {departments.map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </select>
-            <input name="title" placeholder="Job title, e.g. Graphic Designer" className={`${field} sm:col-span-2`} required />
+            <input name="title" defaultValue={r.job_title ?? ""} placeholder="Job title, e.g. Graphic Designer" className={`${field} sm:col-span-2`} required />
           </>
         ) : null}
 

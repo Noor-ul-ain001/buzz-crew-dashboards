@@ -97,9 +97,9 @@ export const TOOLS = {
       off_from: date.optional().describe("With off_to: only leave that overlaps this date range (e.g. who is off this week)."),
       off_to: date.optional(),
     }),
-    run: (v, i) => {
+    run: async (v, i) => {
       const mine = v.role === "employee";
-      const rows = (mine ? myLeave(v, 60) : allLeave(v, 200))
+      const rows = (mine ? await myLeave(v, 60) : await allLeave(v, 200))
         .filter((r) => !i.status || r.status === i.status)
         .filter((r) => !i.off_from || (r.end_date >= i.off_from && r.start_date <= (i.off_to ?? i.off_from)));
       return {
@@ -116,7 +116,7 @@ export const TOOLS = {
           decided_by: r.decided_by,
           ...(r.original ? { came_back_early: { originally_until: r.original.end_date, original_days: r.original.days } } : {}),
         })),
-        ...(mine ? { my_balances: balances(v.employeeId) } : {}),
+        ...(mine ? { my_balances: await balances(v.employeeId) } : {}),
       };
     },
   }),
@@ -131,10 +131,10 @@ export const TOOLS = {
       unacknowledged_only: z.boolean().optional(),
       employee_id: z.number().int().optional(),
     }),
-    run: (v, i) => {
+    run: async (v, i) => {
       const since = new Date(Date.now() - ((i.days ?? 7) - 1) * 86_400_000);
       since.setHours(0, 0, 0, 0);
-      const rows = listReports(v, 500).filter(
+      const rows = (await listReports(v, 500)).filter(
         (r) =>
           new Date(r.at) >= since &&
           (!i.kind || r.kind === i.kind) &&
@@ -191,8 +191,8 @@ export const TOOLS = {
       owner: z.string().max(60).optional().describe("Full or partial owner name"),
       stage: z.enum(["new", "contacted", "meeting", "proposal", "won", "lost", "open"]).optional().describe("'open' = not won or lost"),
     }),
-    run: (v, i) => {
-      const rows = listLeads(v).filter(
+    run: async (v, i) => {
+      const rows = (await listLeads(v)).filter(
         (l) =>
           (!i.owner || l.agent.name.toLowerCase().includes(i.owner.toLowerCase())) &&
           (!i.stage || (i.stage === "open" ? !["won", "lost"].includes(l.stage) : l.stage === i.stage)),
@@ -274,7 +274,7 @@ export const TOOLS = {
     scopes: ["governance"],
     label: "Reading the approval queue",
     input: z.object({ status: z.enum(["pending", "decided", "all"]).optional() }),
-    run: (v, i) => listApprovals(v, { status: i.status ?? "pending", limit: 50 }).map(({ subject, target, ...a }) => ({ ...a, subject: subject?.name, target: target?.name })),
+    run: async (v, i) => (await listApprovals(v, { status: i.status ?? "pending", limit: 50 })).map(({ subject, target, ...a }) => ({ ...a, subject: subject?.name, target: target?.name })),
   }),
   query_database: tool({
     description: `Run one read-only SELECT against the ERP database when no other tool answers the question. At most 200 rows. Prefer the specific tools.\n\n${SCHEMA_GUIDE}`,
@@ -301,8 +301,8 @@ Use real ids from other tools. Explain the reason in rationale.`,
       rationale: z.string().min(10).max(1200),
       payload: z.record(z.string(), z.unknown()),
     }),
-    run: (v, i) => {
-      const r = propose({ source: "ai", viewer: v }, i);
+    run: async (v, i) => {
+      const r = await propose({ source: "ai", viewer: v }, i);
       const sensitive = SENSITIVE_KINDS.includes(i.kind);
       return r.duplicate
         ? { approval_id: r.id, filed: false, note: `An identical proposal already exists and is ${r.status}.` }
@@ -337,7 +337,7 @@ export type ToolOutcome = { ok: boolean; content: string; scopes: string[]; labe
 
 const MAX_RESULT_CHARS = 40_000;
 
-export function runTool(v: Viewer, name: string, raw: unknown): ToolOutcome {
+export async function runTool(v: Viewer, name: string, raw: unknown): Promise<ToolOutcome> {
   const t = (TOOLS as Record<string, ToolDef<z.ZodTypeAny>>)[name];
   if (!t) return { ok: false, content: `Unknown tool ${name}.`, scopes: [], label: name, error: "unknown tool" };
   const parsed = t.input.safeParse(raw ?? {});
@@ -351,7 +351,7 @@ export function runTool(v: Viewer, name: string, raw: unknown): ToolOutcome {
       const check = actionSchemas[p.kind].safeParse(p.payload);
       if (!check.success) return { ok: false, content: `Invalid payload for ${p.kind}: ${z.prettifyError(check.error)}`, scopes: t.scopes, label: t.label, error: "invalid payload" };
     }
-    let out = JSON.stringify(t.run(v, parsed.data));
+    let out = JSON.stringify(await t.run(v, parsed.data));
     if (out.length > MAX_RESULT_CHARS) out = `${out.slice(0, MAX_RESULT_CHARS)}… [truncated: narrow the question or filter further]`;
     const scopes = name === "query_database" ? ["sql query"] : t.scopes;
     return { ok: true, content: out, scopes, label: t.label };

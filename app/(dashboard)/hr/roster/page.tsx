@@ -19,7 +19,7 @@ export default function HrRosterPage() {
 
 async function RosterView() {
   const v = await requireRole("hr");
-  const r = roster(v);
+  const r = await roster(v);
   return (
     <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">

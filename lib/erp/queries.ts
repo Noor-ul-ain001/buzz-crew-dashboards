@@ -13,8 +13,8 @@ export type Avatar = { skin: string; hair: string; hairColor: string; shirt: str
 export type EmployeeRef = { id: number; name: string; job_title: string; department: string; avatar: Avatar };
 
 type Row = Record<string, unknown>;
-const all = <T,>(sql: string, ...p: (string | number | null)[]) => db().prepare(sql).all(...p) as T[];
-const one = <T,>(sql: string, ...p: (string | number | null)[]) => db().prepare(sql).get(...p) as T;
+const all = async <T,>(sql: string, ...p: (string | number | null)[]) => await db().prepare(sql).all(...p) as T[];
+const one = async <T,>(sql: string, ...p: (string | number | null)[]) => await db().prepare(sql).get(...p) as T;
 
 const ref = (r: Row): EmployeeRef => ({
   id: r.employee_id as number,
@@ -30,24 +30,24 @@ const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
 /* People ------------------------------------------------------------------ */
 
-export function listEmployees(v: Viewer, opts: { department?: string } = {}) {
+export async function listEmployees(v: Viewer, opts: { department?: string } = {}) {
   assertCan(v, "people");
   const own = ownOnly(v, "people");
-  return all<Row>(
+  return (await all<Row>(
     `SELECT ${EMP_COLS}, e.email, e.hire_date, e.status, e.is_sales_agent, m.name AS manager
      FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN employees m ON m.id = e.manager_id
-     WHERE e.status != 'left' AND (? IS NULL OR d.name = ? COLLATE NOCASE) AND (? IS NULL OR e.id = ?)
+     WHERE e.status != 'left' AND (?::text IS NULL OR lower(d.name) = lower(?)) AND (?::text IS NULL OR e.id = ?)
      ORDER BY d.name, e.name`,
     opts.department ?? null,
     opts.department ?? null,
     own,
     own,
-  ).map((r) => ({ ...ref(r), email: r.email, hire_date: r.hire_date, manager: r.manager, is_sales_agent: !!r.is_sales_agent }));
+  )).map((r) => ({ ...ref(r), email: r.email, hire_date: r.hire_date, manager: r.manager, is_sales_agent: !!r.is_sales_agent }));
 }
 
 /** Finds employees by (partial) name. Used to resolve names in questions. */
-export function findEmployees(v: Viewer, name: string) {
-  return listEmployees(v).filter((e) => e.name.toLowerCase().includes(name.toLowerCase().trim()));
+export async function findEmployees(v: Viewer, name: string) {
+  return (await listEmployees(v)).filter((e) => e.name.toLowerCase().includes(name.toLowerCase().trim()));
 }
 
 export function departments(v: Viewer) {
@@ -68,7 +68,7 @@ export type TaskFilter = {
   limit?: number;
 };
 
-export function listTasks(v: Viewer, f: TaskFilter = {}) {
+export async function listTasks(v: Viewer, f: TaskFilter = {}) {
   assertCan(v, "tasks");
   const own = ownOnly(v, "tasks");
   const t = today();
@@ -77,10 +77,10 @@ export function listTasks(v: Viewer, f: TaskFilter = {}) {
     status === "open" ? "t.status != 'done'" : status === "overdue" ? "t.status != 'done' AND t.due_date < ?" : status === "done" ? "t.status = 'done'" : "1=1";
   const params: (string | number | null)[] = status === "overdue" ? [t] : [];
   const assignee = own ?? f.assignee_id ?? null;
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT t.id, t.title, t.status, t.priority, t.due_date, t.created_at, t.completed_at, p.name AS project, ${EMP_COLS}
      FROM tasks t JOIN employees e ON e.id = t.assignee_id JOIN departments d ON d.id = e.department_id LEFT JOIN projects p ON p.id = t.project_id
-     WHERE ${statusSql} AND (? IS NULL OR t.assignee_id = ?) AND (? IS NULL OR d.name = ? COLLATE NOCASE) AND (? IS NULL OR p.name LIKE ?)
+     WHERE ${statusSql} AND (?::text IS NULL OR t.assignee_id = ?) AND (?::text IS NULL OR lower(d.name) = lower(?)) AND (?::text IS NULL OR p.name ILIKE ?)
      ORDER BY t.due_date ASC LIMIT ?`,
     ...params,
     assignee,
@@ -104,12 +104,12 @@ export function listTasks(v: Viewer, f: TaskFilter = {}) {
 }
 
 /** Open, overdue and recently completed work per employee. */
-export function workload(v: Viewer, opts: { department?: string } = {}) {
+export async function workload(v: Viewer, opts: { department?: string } = {}) {
   assertCan(v, "tasks", "people");
   const own = ownOnly(v, "tasks");
   const t = today();
   const since = iso(addDays(todayDate(), -30));
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT ${EMP_COLS},
        SUM(CASE WHEN t.status != 'done' THEN 1 ELSE 0 END) AS open,
        SUM(CASE WHEN t.status != 'done' AND t.due_date < ? THEN 1 ELSE 0 END) AS overdue,
@@ -118,8 +118,8 @@ export function workload(v: Viewer, opts: { department?: string } = {}) {
        SUM(CASE WHEN t.status = 'done' AND t.completed_at >= ? THEN 1 ELSE 0 END) AS done_30d,
        SUM(CASE WHEN t.status = 'done' AND t.completed_at >= ? AND t.completed_at <= t.due_date THEN 1 ELSE 0 END) AS on_time_30d
      FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN tasks t ON t.assignee_id = e.id
-     WHERE e.status != 'left' AND (? IS NULL OR d.name = ? COLLATE NOCASE) AND (? IS NULL OR e.id = ?)
-     GROUP BY e.id ORDER BY open DESC, overdue DESC`,
+     WHERE e.status != 'left' AND (?::text IS NULL OR lower(d.name) = lower(?)) AND (?::text IS NULL OR e.id = ?)
+     GROUP BY e.id, d.name ORDER BY open DESC, overdue DESC`,
     t,
     t,
     since,
@@ -142,15 +142,15 @@ export function workload(v: Viewer, opts: { department?: string } = {}) {
 
 /* Projects ---------------------------------------------------------------- */
 
-export function projectStatus(v: Viewer, opts: { only_delayed?: boolean; department?: string } = {}) {
+export async function projectStatus(v: Viewer, opts: { only_delayed?: boolean; department?: string } = {}) {
   assertCan(v, "projects");
   const t = today();
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT p.id, p.name, p.status, p.progress, p.start_date, p.due_date, p.budget, c.name AS client, ${EMP_COLS},
        (SELECT COUNT(*) FROM tasks x WHERE x.project_id = p.id AND x.status != 'done') AS open_tasks,
        (SELECT COUNT(*) FROM tasks x WHERE x.project_id = p.id AND x.status != 'done' AND x.due_date < ?) AS overdue_tasks
      FROM projects p JOIN employees e ON e.id = p.owner_id JOIN departments d ON d.id = p.department_id LEFT JOIN clients c ON c.id = p.client_id
-     WHERE (? IS NULL OR d.name = ? COLLATE NOCASE)
+     WHERE (?::text IS NULL OR lower(d.name) = lower(?))
      ORDER BY p.due_date`,
     t,
     opts.department ?? null,
@@ -187,19 +187,19 @@ export function projectStatus(v: Viewer, opts: { only_delayed?: boolean; departm
 
 /* Attendance -------------------------------------------------------------- */
 
-export function attendanceSummary(v: Viewer, opts: { from?: string; to?: string; department?: string } = {}) {
+export async function attendanceSummary(v: Viewer, opts: { from?: string; to?: string; department?: string } = {}) {
   assertCan(v, "attendance");
   const own = ownOnly(v, "attendance");
   const to = opts.to ?? today();
   const from = opts.from ?? iso(addDays(parse(to), -13));
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT ${EMP_COLS},
-       SUM(a.status = 'present') AS present, SUM(a.status = 'late') AS late, SUM(a.status = 'absent') AS absent,
-       SUM(a.status = 'leave') AS leave, SUM(a.status = 'remote') AS remote, COUNT(a.id) AS days,
+       SUM((a.status = 'present')::int) AS present, SUM((a.status = 'late')::int) AS late, SUM((a.status = 'absent')::int) AS absent,
+       SUM((a.status = 'leave')::int) AS leave, SUM((a.status = 'remote')::int) AS remote, COUNT(a.id) AS days,
        MAX(CASE WHEN a.status = 'late' THEN a.check_in END) AS latest_check_in
      FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN attendance a ON a.employee_id = e.id AND a.date BETWEEN ? AND ?
-     WHERE e.status != 'left' AND (? IS NULL OR d.name = ? COLLATE NOCASE) AND (? IS NULL OR e.id = ?)
-     GROUP BY e.id ORDER BY late + absent DESC`,
+     WHERE e.status != 'left' AND (?::text IS NULL OR lower(d.name) = lower(?)) AND (?::text IS NULL OR e.id = ?)
+     GROUP BY e.id, d.name ORDER BY SUM((a.status IN ('late','absent'))::int) DESC`,
     from,
     to,
     opts.department ?? null,
@@ -226,13 +226,13 @@ export function attendanceSummary(v: Viewer, opts: { from?: string; to?: string;
   return { from, to, attendance_rate: pct(tot.att, tot.days), late_arrivals: tot.late, absences: tot.absent, people };
 }
 
-export function attendanceToday(v: Viewer) {
+export async function attendanceToday(v: Viewer) {
   assertCan(v, "attendance");
   const t = today();
   // Headcount is everyone employed, so people who haven't checked in yet count as "not in".
-  const headcount = one<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE status != 'left'").n;
-  const r = one<Row>(
-    `SELECT SUM(status IN ('present','late','remote')) AS in_today, SUM(status = 'late') AS late, SUM(status = 'absent') AS absent, SUM(status = 'leave') AS leave
+  const headcount = (await one<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE status != 'left'")).n;
+  const r = await one<Row>(
+    `SELECT SUM((status IN ('present','late','remote'))::int) AS in_today, SUM((status = 'late')::int) AS late, SUM((status = 'absent')::int) AS absent, SUM((status = 'leave')::int) AS leave
      FROM attendance WHERE date = ?`,
     t,
   );
@@ -251,7 +251,7 @@ export function attendanceToday(v: Viewer) {
 }
 
 /** Patterns worth a manager's look: late streaks, repeated same-weekday absences, many absences. */
-export function unusualAttendance(v: Viewer) {
+export async function unusualAttendance(v: Viewer) {
   assertCan(v, "attendance");
   const t = todayDate();
   const last7 = iso(addDays(t, -7));
@@ -259,26 +259,26 @@ export function unusualAttendance(v: Viewer) {
   const last35 = iso(addDays(t, -35));
   const findings: { employee: EmployeeRef; pattern: string; detail: string; count: number; since: string }[] = [];
 
-  for (const r of all<Row>(
+  for (const r of await all<Row>(
     `SELECT ${EMP_COLS}, COUNT(*) AS n, MAX(a.check_in) AS worst FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
-     WHERE a.status = 'late' AND a.date >= ? GROUP BY e.id HAVING n >= 3 ORDER BY n DESC`,
+     WHERE a.status = 'late' AND a.date >= ? GROUP BY e.id, d.name HAVING COUNT(*) >= 3 ORDER BY n DESC`,
     last7,
   )) {
     findings.push({ employee: ref(r), pattern: "late_streak", detail: `${r.n} late check-ins in the last 7 days (latest ${r.worst})`, count: Number(r.n), since: last7 });
   }
 
   const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  for (const r of all<Row>(
-    `SELECT ${EMP_COLS}, CAST(strftime('%w', a.date) AS INTEGER) AS dow, COUNT(*) AS n FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
-     WHERE a.status = 'absent' AND a.date >= ? GROUP BY e.id, dow HAVING n >= 3 ORDER BY n DESC`,
+  for (const r of await all<Row>(
+    `SELECT ${EMP_COLS}, EXTRACT(DOW FROM a.date::date)::int AS dow, COUNT(*) AS n FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
+     WHERE a.status = 'absent' AND a.date >= ? GROUP BY e.id, d.name, dow HAVING COUNT(*) >= 3 ORDER BY n DESC`,
     last35,
   )) {
     findings.push({ employee: ref(r), pattern: "weekday_absence", detail: `Absent on ${r.n} ${weekdays[Number(r.dow)]}s in the last 5 weeks`, count: Number(r.n), since: last35 });
   }
 
-  for (const r of all<Row>(
+  for (const r of await all<Row>(
     `SELECT ${EMP_COLS}, COUNT(*) AS n FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
-     WHERE a.status = 'absent' AND a.date >= ? GROUP BY e.id HAVING n >= 3 ORDER BY n DESC`,
+     WHERE a.status = 'absent' AND a.date >= ? GROUP BY e.id, d.name HAVING COUNT(*) >= 3 ORDER BY n DESC`,
     last14,
   )) {
     if (!findings.some((f) => f.employee.id === r.employee_id && f.pattern === "weekday_absence")) {
@@ -290,14 +290,14 @@ export function unusualAttendance(v: Viewer) {
 
 /* Sales ------------------------------------------------------------------- */
 
-export function meetingsBooked(v: Viewer, opts: { from?: string; to?: string } = {}) {
+export async function meetingsBooked(v: Viewer, opts: { from?: string; to?: string } = {}) {
   assertCan(v, "sales");
   const to = opts.to ?? today();
   const from = opts.from ?? iso(weekStart(parse(to)));
-  const rows = all<Row>(
-    `SELECT ${EMP_COLS}, COUNT(m.id) AS booked, SUM(m.outcome = 'held') AS held, SUM(m.outcome IS NULL) AS upcoming, SUM(m.outcome = 'no_show') AS no_shows
+  const rows = await all<Row>(
+    `SELECT ${EMP_COLS}, COUNT(m.id) AS booked, SUM((m.outcome = 'held')::int) AS held, SUM((m.outcome IS NULL)::int) AS upcoming, SUM((m.outcome = 'no_show')::int) AS no_shows
      FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN meetings m ON m.agent_id = e.id AND m.booked_at BETWEEN ? AND ?
-     WHERE e.is_sales_agent = 1 GROUP BY e.id ORDER BY booked DESC`,
+     WHERE e.is_sales_agent = 1 GROUP BY e.id, d.name ORDER BY booked DESC`,
     from,
     to,
   );
@@ -305,21 +305,21 @@ export function meetingsBooked(v: Viewer, opts: { from?: string; to?: string } =
   const span = daysBetween(from, to) + 1;
   const prevTo = iso(addDays(parse(from), -1));
   const prevFrom = iso(addDays(parse(from), -span));
-  const prev = one<{ n: number }>("SELECT COUNT(*) AS n FROM meetings WHERE booked_at BETWEEN ? AND ?", prevFrom, prevTo).n;
+  const prev = (await one<{ n: number }>("SELECT COUNT(*) AS n FROM meetings WHERE booked_at BETWEEN ? AND ?", prevFrom, prevTo)).n;
   const total = agents.reduce((a, x) => a + x.booked, 0);
   return { from, to, total, previous_period_total: prev, change_pct: prev ? Math.round(((total - prev) / prev) * 100) : null, agents };
 }
 
-export function salesPipeline(v: Viewer) {
+export async function salesPipeline(v: Viewer) {
   assertCan(v, "sales");
-  const stages = all<{ stage: string; leads: number; value: number }>("SELECT stage, COUNT(*) AS leads, SUM(value) AS value FROM leads GROUP BY stage");
-  const agents = all<Row>(
-    `SELECT ${EMP_COLS}, COUNT(l.id) AS leads, SUM(l.stage = 'won') AS won, SUM(l.stage = 'lost') AS lost,
+  const stages = await all<{ stage: string; leads: number; value: number }>("SELECT stage, COUNT(*) AS leads, SUM(value) AS value FROM leads GROUP BY stage");
+  const agents = (await all<Row>(
+    `SELECT ${EMP_COLS}, COUNT(l.id) AS leads, SUM((l.stage = 'won')::int) AS won, SUM((l.stage = 'lost')::int) AS lost,
        SUM(CASE WHEN l.stage NOT IN ('won','lost') THEN l.value ELSE 0 END) AS open_value,
        SUM(CASE WHEN l.stage NOT IN ('won','lost') THEN 1 ELSE 0 END) AS open_leads
      FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN leads l ON l.agent_id = e.id
-     WHERE e.is_sales_agent = 1 GROUP BY e.id ORDER BY open_leads DESC`,
-  ).map((r) => ({
+     WHERE e.is_sales_agent = 1 GROUP BY e.id, d.name ORDER BY open_leads DESC`,
+  )).map((r) => ({
     agent: ref(r),
     leads: Number(r.leads),
     open_leads: Number(r.open_leads),
@@ -334,7 +334,7 @@ export function salesPipeline(v: Viewer) {
 /* Finance (confidential) -------------------------------------------------- */
 
 /** Invoiced and collected revenue per month, most recent last. */
-export function revenue(v: Viewer, opts: { months?: number } = {}) {
+export async function revenue(v: Viewer, opts: { months?: number } = {}) {
   assertCan(v, "finance");
   const months = Math.min(24, Math.max(1, opts.months ?? 6));
   const t = todayDate();
@@ -342,18 +342,18 @@ export function revenue(v: Viewer, opts: { months?: number } = {}) {
   for (let i = months - 1; i >= 0; i--) {
     const s = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const e = new Date(t.getFullYear(), t.getMonth() - i + 1, 0);
-    const inv = one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(s), iso(e)).n ?? 0;
-    const col = one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(s), iso(e)).n ?? 0;
+    const inv = (await one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(s), iso(e))).n ?? 0;
+    const col = (await one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(s), iso(e))).n ?? 0;
     out.push({ month: iso(s).slice(0, 7), invoiced: inv, collected: col });
   }
   // Month to date vs the same days of last month
   const ms = monthStart(t);
   const lastMs = new Date(t.getFullYear(), t.getMonth() - 1, 1);
   const lastSameDay = new Date(t.getFullYear(), t.getMonth() - 1, Math.min(t.getDate(), new Date(t.getFullYear(), t.getMonth(), 0).getDate()));
-  const mtd = one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(ms), iso(t)).n ?? 0;
-  const prevMtd = one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(lastMs), iso(lastSameDay)).n ?? 0;
-  const mtdInv = one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(ms), iso(t)).n ?? 0;
-  const prevMtdInv = one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(lastMs), iso(lastSameDay)).n ?? 0;
+  const mtd = (await one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(ms), iso(t))).n ?? 0;
+  const prevMtd = (await one<{ n: number | null }>("SELECT SUM(paid_amount) AS n FROM invoices WHERE paid_date BETWEEN ? AND ?", iso(lastMs), iso(lastSameDay))).n ?? 0;
+  const mtdInv = (await one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(ms), iso(t))).n ?? 0;
+  const prevMtdInv = (await one<{ n: number | null }>("SELECT SUM(amount) AS n FROM invoices WHERE issued_date BETWEEN ? AND ?", iso(lastMs), iso(lastSameDay))).n ?? 0;
   return {
     currency: "PKR",
     basis: "collected = cash received (paid_date); invoiced = billed (issued_date)",
@@ -367,14 +367,14 @@ export function revenue(v: Viewer, opts: { months?: number } = {}) {
   };
 }
 
-export function pendingPayments(v: Viewer, opts: { overdue_only?: boolean; min_days_overdue?: number } = {}) {
+export async function pendingPayments(v: Viewer, opts: { overdue_only?: boolean; min_days_overdue?: number } = {}) {
   assertCan(v, "finance");
   const t = today();
-  const rows = all<Row>(
+  const rows = (await all<Row>(
     `SELECT i.number, i.amount, i.paid_amount, i.issued_date, i.due_date, i.status, c.name AS client, p.name AS project
      FROM invoices i JOIN clients c ON c.id = i.client_id LEFT JOIN projects p ON p.id = i.project_id
      WHERE i.status != 'paid' ORDER BY i.due_date`,
-  ).map((r) => {
+  )).map((r) => {
     const outstanding = (r.amount as number) - (r.paid_amount as number);
     const overdue = (r.due_date as string) < t ? daysBetween(r.due_date as string, t) : 0;
     return { number: r.number as string, client: r.client as string, project: (r.project as string) ?? null, amount: r.amount as number, outstanding, status: r.status as string, issued_date: r.issued_date as string, due_date: r.due_date as string, days_overdue: overdue };
@@ -389,11 +389,11 @@ export function pendingPayments(v: Viewer, opts: { overdue_only?: boolean; min_d
   };
 }
 
-export function payroll(v: Viewer, opts: { department?: string } = {}) {
+export async function payroll(v: Viewer, opts: { department?: string } = {}) {
   assertCan(v, "payroll");
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT ${EMP_COLS}, p.monthly_salary, p.currency FROM payroll p JOIN employees e ON e.id = p.employee_id JOIN departments d ON d.id = e.department_id
-     WHERE (? IS NULL OR d.name = ? COLLATE NOCASE) ORDER BY d.name, e.name`,
+     WHERE (?::text IS NULL OR lower(d.name) = lower(?)) ORDER BY d.name, e.name`,
     opts.department ?? null,
     opts.department ?? null,
   );
@@ -403,12 +403,12 @@ export function payroll(v: Viewer, opts: { department?: string } = {}) {
 
 /* Workflows --------------------------------------------------------------- */
 
-export function workflowPerformance(v: Viewer) {
+export async function workflowPerformance(v: Viewer) {
   assertCan(v, "workflows");
   const t = todayDate();
   const cut = iso(addDays(t, -14));
   const prevCut = iso(addDays(t, -28));
-  return all<Row>(
+  return (await all<Row>(
     `SELECT w.id, w.name, w.sla_hours, d.name AS department, o.name AS owner,
        AVG(CASE WHEN r.started_on >= ? THEN r.duration_hours END) AS avg_recent,
        AVG(CASE WHEN r.started_on >= ? AND r.started_on < ? THEN r.duration_hours END) AS avg_prior,
@@ -417,14 +417,14 @@ export function workflowPerformance(v: Viewer) {
        SUM(CASE WHEN r.status = 'open' THEN 1 ELSE 0 END) AS open_runs,
        SUM(CASE WHEN r.started_on >= ? AND r.status = 'failed' THEN 1 ELSE 0 END) AS failed_recent
      FROM workflows w JOIN departments d ON d.id = w.department_id JOIN employees o ON o.id = w.owner_id LEFT JOIN workflow_runs r ON r.workflow_id = w.id
-     GROUP BY w.id ORDER BY w.name`,
+     GROUP BY w.id, d.name, o.name ORDER BY w.name`,
     cut,
     prevCut,
     cut,
     cut,
     cut,
     cut,
-  ).map((r) => {
+  )).map((r) => {
     const recent = r.avg_recent == null ? null : Math.round(Number(r.avg_recent) * 10) / 10;
     const prior = r.avg_prior == null ? null : Math.round(Number(r.avg_prior) * 10) / 10;
     const runs = Number(r.runs_recent);
@@ -448,13 +448,13 @@ export function workflowPerformance(v: Viewer) {
 
 /* Department roll-up ------------------------------------------------------ */
 
-export function departmentPerformance(v: Viewer, opts: { from?: string; to?: string } = {}) {
+export async function departmentPerformance(v: Viewer, opts: { from?: string; to?: string } = {}) {
   assertCan(v, "tasks", "attendance", "people");
   const to = opts.to ?? today();
   const from = opts.from ?? iso(addDays(parse(to), -6));
-  const att = attendanceSummary(v, { from, to });
-  const load = workload(v);
-  const rows = all<Row>(
+  const att = await attendanceSummary(v, { from, to });
+  const load = await workload(v);
+  const rows = await all<Row>(
     `SELECT d.name AS department,
        SUM(CASE WHEN t.status = 'done' AND t.completed_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS completed,
        SUM(CASE WHEN t.status = 'done' AND t.completed_at BETWEEN ? AND ? AND t.completed_at <= t.due_date THEN 1 ELSE 0 END) AS on_time
@@ -491,22 +491,22 @@ export function departmentPerformance(v: Viewer, opts: { from?: string; to?: str
 
 /* Snapshot for the overview ---------------------------------------------- */
 
-export function companySnapshot(v: Viewer) {
+export async function companySnapshot(v: Viewer) {
   assertCan(v, "tasks", "attendance", "projects", "sales", "finance");
   const t = today();
-  const overdue = one<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE status != 'done' AND due_date < ?", t).n;
-  const overdueTeams = one<{ n: number }>(
+  const overdue = (await one<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE status != 'done' AND due_date < ?", t)).n;
+  const overdueTeams = (await one<{ n: number }>(
     "SELECT COUNT(DISTINCT e.department_id) AS n FROM tasks t JOIN employees e ON e.id = t.assignee_id WHERE t.status != 'done' AND t.due_date < ?",
     t,
-  ).n;
-  const delayed = projectStatus(v, { only_delayed: true }).filter((p) => p.days_late > 0);
-  const rev = revenue(v, { months: 12 });
-  const payments = pendingPayments(v);
+  )).n;
+  const delayed = (await projectStatus(v, { only_delayed: true })).filter((p) => p.days_late > 0);
+  const rev = await revenue(v, { months: 12 });
+  const payments = await pendingPayments(v);
   // Meetings over the last 7 days, so Mondays aren't empty
-  const meetings = meetingsBooked(v, { from: iso(addDays(todayDate(), -6)), to: t });
+  const meetings = await meetingsBooked(v, { from: iso(addDays(todayDate(), -6)), to: t });
   return {
     date: t,
-    attendance: attendanceToday(v),
+    attendance: await attendanceToday(v),
     overdue_tasks: overdue,
     overdue_teams: overdueTeams,
     delayed_projects: delayed.length,

@@ -21,7 +21,7 @@ export default function HrProjectsPage() {
 
 async function ProjectsView() {
   const v = await requireRole("hr");
-  const owners = assignablePeople(v).map((p) => ({ id: p.id, name: p.name, department: p.department }));
+  const owners = (await assignablePeople(v)).map((p) => ({ id: p.id, name: p.name, department: p.department }));
   return (
     <div className="bz-stagger flex flex-col gap-5 fit:h-full fit:min-h-0 fit:overflow-y-auto [&>*]:shrink-0">
       <header className="bz-lift rounded-[24px] bg-white px-4 py-3.5 sm:px-5">
@@ -31,7 +31,7 @@ async function ProjectsView() {
         </h1>
         <p className="text-[0.75rem] font-semibold text-[var(--bz-muted)]">Create projects per department, then assign tasks under them from Assign Tasks.</p>
       </header>
-      <ProjectsBoard projects={listProjects(v)} area="hr" owners={owners} clients={clientNames(v)} today={today()} />
+      <ProjectsBoard projects={await listProjects(v)} area="hr" owners={owners} clients={await clientNames(v)} today={today()} />
     </div>
   );
 }

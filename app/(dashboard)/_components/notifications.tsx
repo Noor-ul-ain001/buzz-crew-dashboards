@@ -25,6 +25,7 @@ function ago(at: string) {
 function iconFor(n: AppNotification): IconName {
   if (n.kind.startsWith("leave")) return n.kind === "leave_decided" && / approved /.test(n.title) ? "check" : "calendar";
   if (n.kind === "report_ack") return "check";
+  if (n.kind === "access_request") return "lock";
   return /blocked|issue/.test(n.title) ? "alert" : "report";
 }
 const urgent = (n: AppNotification) => (n.kind === "report" && /blocked|issue/.test(n.title)) || (n.kind === "leave_decided" && / declined /.test(n.title));

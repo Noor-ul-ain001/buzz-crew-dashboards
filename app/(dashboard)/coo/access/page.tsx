@@ -9,5 +9,5 @@ export const metadata: Metadata = {
 
 export default async function AccessPage() {
   const v = await requireRole("coo");
-  return <AccessPanel requests={listAccessRequests(v)} people={linkTargets(v)} departments={departmentNames()} roles={grantableRoles(v)} viewerEmail={v.email} />;
+  return <AccessPanel requests={await listAccessRequests(v)} people={await linkTargets(v)} departments={await departmentNames()} roles={grantableRoles(v)} viewerEmail={v.email} />;
 }

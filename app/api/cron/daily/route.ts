@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const expected = Buffer.from(`Bearer ${secret}`);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-  const v = systemViewer();
+  const v = await systemViewer();
   if (!v) return Response.json({ error: "No COO account to run as." }, { status: 500 });
   const out = await runScheduled(v);
   return Response.json({ ok: true, ...out });

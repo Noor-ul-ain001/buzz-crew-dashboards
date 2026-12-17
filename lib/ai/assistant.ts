@@ -54,14 +54,14 @@ const ROLE_NOTE: Record<Viewer["role"], string> = {
 
 export async function runAssistant(v: Viewer, question: string, conversationId: number | null, emit: (e: AssistantEvent) => void): Promise<void> {
   const q = question.trim().slice(0, 4000);
-  const convId = conversationId && ownsConversation(v, conversationId) ? conversationId : createConversation(v, q);
+  const convId = conversationId && await ownsConversation(v, conversationId) ? conversationId : await createConversation(v, q);
   emit({ type: "conversation", id: convId });
 
   const provider = aiProvider();
-  const history = provider === "claude" ? apiHistory(convId) : [];
-  const plainHistory = provider === "groq" ? textHistory(convId, 6) : [];
-  appendMessage(convId, "user", q, { kind: "user", text: q });
-  audit({ actor: "user", viewer: v, action: `Asked Buzz AI: “${q.slice(0, 160)}”`, scopes: [], outcome: "read", detail: { conversation_id: convId } });
+  const history = provider === "claude" ? await apiHistory(convId) : [];
+  const plainHistory = provider === "groq" ? await textHistory(convId, 6) : [];
+  await appendMessage(convId, "user", q, { kind: "user", text: q });
+  await audit({ actor: "user", viewer: v, action: `Asked Buzz AI: “${q.slice(0, 160)}”`, scopes: [], outcome: "read", detail: { conversation_id: convId } });
 
   if (!provider) return finishOffline(v, q, convId, emit, null);
   if (provider === "groq") return runGroq(v, q, convId, plainHistory, emit);
@@ -94,7 +94,7 @@ export async function runAssistant(v: Viewer, question: string, conversationId: 
       if (res.stop_reason === "refusal") {
         const text = "I can't help with that request.";
         flush();
-        appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "claude", tools: used, sources: [...scopes], approvals });
+        await appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "claude", tools: used, sources: [...scopes], approvals });
         emit({ type: "answer", text, mode: "claude", sources: [...scopes] });
         return;
       }
@@ -108,8 +108,8 @@ export async function runAssistant(v: Viewer, question: string, conversationId: 
           .trim();
         const display: Display = { kind: "assistant", text: text || "I couldn't find an answer in the records.", mode: "claude", tools: used, sources: [...scopes], approvals };
         flush();
-        appendMessage(convId, "assistant", res.content, display);
-        audit({
+        await appendMessage(convId, "assistant", res.content, display);
+        await audit({
           actor: "ai",
           viewer: v,
           action: `Answered “${q.slice(0, 140)}”`,
@@ -126,7 +126,7 @@ export async function runAssistant(v: Viewer, question: string, conversationId: 
       pending.push({ role: "assistant", content: res.content });
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const call of toolUses) {
-        const out = execTool(v, call.id, call.name, call.input, emit, { used, scopes, approvals });
+        const out = await execTool(v, call.id, call.name, call.input, emit, { used, scopes, approvals });
         results.push({ type: "tool_result", tool_use_id: call.id, content: out.content, ...(out.ok ? {} : { is_error: true }) });
       }
       messages.push({ role: "user", content: results });
@@ -134,11 +134,11 @@ export async function runAssistant(v: Viewer, question: string, conversationId: 
     }
     const text = "That needed more steps than I allow in one answer. Try asking a narrower question.";
     flush();
-    appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "claude", tools: used, sources: [...scopes], approvals });
+    await appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "claude", tools: used, sources: [...scopes], approvals });
     emit({ type: "answer", text, mode: "claude", sources: [...scopes] });
   } catch (e) {
     // Claude is unreachable or misconfigured: answer from the rules instead of failing.
-    audit({ actor: "system", viewer: v, action: "Claude API call failed; answered in offline mode", scopes: [], outcome: "error", detail: { error: describeApiError(e) } });
+    await audit({ actor: "system", viewer: v, action: "Claude API call failed; answered in offline mode", scopes: [], outcome: "error", detail: { error: describeApiError(e) } });
     // The half-finished tool turns in `pending` are dropped, so the stored history stays valid.
     return finishOffline(v, q, convId, emit, describeApiError(e));
   }
@@ -147,13 +147,13 @@ export async function runAssistant(v: Viewer, question: string, conversationId: 
 type Tally = { used: string[]; scopes: Set<string>; approvals: { id: number; title: string }[] };
 
 /** Run one tool call for the model: role check, audit entry, UI progress, approvals. Shared by Claude and Groq. */
-function execTool(v: Viewer, id: string, name: string, input: unknown, emit: (e: AssistantEvent) => void, t: Tally) {
+async function execTool(v: Viewer, id: string, name: string, input: unknown, emit: (e: AssistantEvent) => void, t: Tally) {
   const label = toolLabel(name);
   emit({ type: "tool", id, name, label, status: "running" });
-  const out = runTool(v, name, input);
+  const out = await runTool(v, name, input);
   t.used.push(out.label);
   out.scopes.forEach((s) => t.scopes.add(s));
-  audit({
+  await audit({
     actor: "ai",
     viewer: v,
     action: `${out.label}${name === "query_database" ? ": SQL" : ""}`,
@@ -221,10 +221,10 @@ async function runGroq(v: Viewer, q: string, convId: number, history: { role: "u
     { role: "user", content: q },
   ];
   const tally: Tally = { used: [], scopes: new Set(), approvals: [] };
-  const finish = (text: string, model?: string, usage?: unknown) => {
+  const finish = async (text: string, model?: string, usage?: unknown) => {
     const display: Display = { kind: "assistant", text, mode: "claude", tools: tally.used, sources: [...tally.scopes], approvals: tally.approvals };
-    appendMessage(convId, "assistant", text, display);
-    audit({ actor: "ai", viewer: v, action: `Answered “${q.slice(0, 140)}”`, scopes: [...tally.scopes], outcome: "read", detail: { conversation_id: convId, tools: tally.used, provider: "groq", model, usage } });
+    await appendMessage(convId, "assistant", text, display);
+    await audit({ actor: "ai", viewer: v, action: `Answered “${q.slice(0, 140)}”`, scopes: [...tally.scopes], outcome: "read", detail: { conversation_id: convId, tools: tally.used, provider: "groq", model, usage } });
     emit({ type: "answer", text, mode: "claude", sources: [...tally.scopes] });
   };
 
@@ -242,7 +242,7 @@ async function runGroq(v: Viewer, q: string, convId: number, history: { role: "u
           messages.push({ role: "tool", tool_call_id: call.id, content: "Error: the arguments were not valid JSON. Call the tool again with valid JSON." });
           continue;
         }
-        const out = execTool(v, call.id, call.function.name, input, emit, tally);
+        const out = await execTool(v, call.id, call.function.name, input, emit, tally);
         // Keep results small: free Groq keys allow only a few thousand tokens per minute.
         const content = out.content.length > GROQ_RESULT_CHARS ? `${out.content.slice(0, GROQ_RESULT_CHARS)}… [truncated: ask a narrower question for more]` : out.content;
         messages.push({ role: "tool", tool_call_id: call.id, content });
@@ -250,16 +250,16 @@ async function runGroq(v: Viewer, q: string, convId: number, history: { role: "u
     }
     return finish("That needed more steps than I allow in one answer. Try asking a narrower question.");
   } catch (e) {
-    audit({ actor: "system", viewer: v, action: "Groq API call failed; answered in offline mode", scopes: [], outcome: "error", detail: { error: describeGroqError(e), raw: e instanceof Error ? e.message.slice(0, 300) : String(e) } });
+    await audit({ actor: "system", viewer: v, action: "Groq API call failed; answered in offline mode", scopes: [], outcome: "error", detail: { error: describeGroqError(e), raw: e instanceof Error ? e.message.slice(0, 300) : String(e) } });
     return finishOffline(v, q, convId, emit, describeGroqError(e));
   }
 }
 
-function finishOffline(v: Viewer, q: string, convId: number, emit: (e: AssistantEvent) => void, problem: string | null) {
-  const a = offlineAnswer(v, q, (label, status) => emit({ type: "tool", id: label, name: label, label, status }));
+async function finishOffline(v: Viewer, q: string, convId: number, emit: (e: AssistantEvent) => void, problem: string | null) {
+  const a = await offlineAnswer(v, q, (label, status) => emit({ type: "tool", id: label, name: label, label, status }));
   const note = problem ? `\n\n_Offline mode: ${problem}_` : "";
   const text = a.text + note;
-  audit({ actor: "ai", viewer: v, action: `Answered “${q.slice(0, 140)}” (offline mode)`, scopes: a.scopes, outcome: "read", detail: { conversation_id: convId, tools: a.tools } });
-  appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "offline", tools: a.tools, sources: a.scopes, approvals: [] });
+  await audit({ actor: "ai", viewer: v, action: `Answered “${q.slice(0, 140)}” (offline mode)`, scopes: a.scopes, outcome: "read", detail: { conversation_id: convId, tools: a.tools } });
+  await appendMessage(convId, "assistant", text, { kind: "assistant", text, mode: "offline", tools: a.tools, sources: a.scopes, approvals: [] });
   emit({ type: "answer", text, mode: "offline", sources: a.scopes });
 }

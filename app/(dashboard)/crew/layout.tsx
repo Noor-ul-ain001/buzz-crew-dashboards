@@ -26,17 +26,17 @@ export default function CrewLayout({ children }: { children: React.ReactNode }) 
 
 async function CrewShell({ children }: { children: React.ReactNode }) {
   const v = await requireRole("employee");
-  const me = db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
+  const me = await db().prepare("SELECT name, job_title, avatar FROM employees WHERE id = ?").get(v.employeeId) as { name: string; job_title: string; avatar: string };
   const t = today();
-  const open = listWork(v)
+  const open = (await listWork(v))
     .filter((x) => x.status !== "done")
     .map((x) => toAssignedTask(x, t));
 
-  const unread = unreadTotal(v);
+  const unread = await unreadTotal(v);
   const nav: NavItem[] = [
     { href: "/crew", icon: "home", label: "My Desk" },
     { href: "/crew/tasks", icon: "tasks", label: "Tasks", badge: open.length ? String(open.length) : undefined, notice: `${open.length} open task${open.length === 1 ? "" : "s"}` },
-    ...(isSalesPerson(v.employeeId) ? [{ href: "/crew/leads", icon: "briefcase", label: "My leads" } satisfies NavItem] : []),
+    ...(await isSalesPerson(v.employeeId) ? [{ href: "/crew/leads", icon: "briefcase", label: "My leads" } satisfies NavItem] : []),
     { href: "/crew/reports", icon: "report", label: "Report" },
     { href: "/crew/messages", icon: "chat", label: "Messages", badge: unread ? String(unread) : undefined, notice: `${unread} unread message${unread === 1 ? "" : "s"}` },
     { href: "/crew/attendance", icon: "fingerprint", label: "Attendance" },
@@ -54,7 +54,7 @@ async function CrewShell({ children }: { children: React.ReactNode }) {
     <AppShell
       variant="crew"
       area="crew"
-      liveNotifications={myNotifications(v)}
+      liveNotifications={await myNotifications(v)}
       roleLabel="Employee"
       home="/crew"
       nav={nav}
@@ -63,7 +63,7 @@ async function CrewShell({ children }: { children: React.ReactNode }) {
       recent={recent.length ? recent : [{ title: "No open tasks", meta: "You're all caught up", href: "/crew/tasks" }]}
       recentCta={{ label: "View all tasks", href: "/crew/tasks" }}
       searchPlaceholder="Search your tasks"
-      action={<CheckPill state={toCheckState(myToday(v))} />}
+      action={<CheckPill state={toCheckState(await myToday(v))} />}
       profileAction={
         <form action={signOut}>
           <button type="submit" title="Sign out" aria-label="Sign out" className="bz-pane grid h-11 w-11 place-items-center rounded-full">

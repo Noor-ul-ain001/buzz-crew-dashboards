@@ -24,12 +24,12 @@ const statusMeta = {
 export default async function CooTeamPage() {
   const v = await requireRole("coo");
   const t = today();
-  const team = teamToday(v);
-  const sum = workSummary(v);
-  const activity = recentActivity(v, 40);
+  const team = await teamToday(v);
+  const sum = await workSummary(v);
+  const activity = await recentActivity(v, 40);
   // Tasks that moved most recently first: newest activity, then open work by due date.
   const touched = new Set(activity.map((a) => a.task_id).filter(Boolean));
-  const tasks = listWork(v)
+  const tasks = (await listWork(v))
     .map((x) => toAssignedTask(x, t))
     .sort((a, b) => Number(touched.has(b.id)) - Number(touched.has(a.id)))
     .slice(0, 25);
@@ -53,7 +53,7 @@ export default async function CooTeamPage() {
 
         <section className="bz-lift rounded-[24px] bg-white p-5">
           <h2 className="mb-1 text-[0.95rem] font-extrabold">Attendance</h2>
-          <TeamTodayList team={team} />
+          <TeamTodayList team={team} message="/coo/messages" selfId={v.employeeId} />
         </section>
 
         <section className="bz-lift rounded-[24px] bg-white p-5">

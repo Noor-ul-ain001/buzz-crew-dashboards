@@ -81,25 +81,25 @@ function toRequest(r: Record<string, unknown>): LeaveRequest {
 }
 
 /** The viewer's own requests, newest first. */
-export function myLeave(v: Viewer, limit = 30): LeaveRequest[] {
-  return (db().prepare(`${SELECT} WHERE l.employee_id = ? ORDER BY l.start_date DESC, l.id DESC LIMIT ?`).all(v.employeeId, limit) as Record<string, unknown>[]).map(toRequest);
+export async function myLeave(v: Viewer, limit = 30): Promise<LeaveRequest[]> {
+  return (await db().prepare(`${SELECT} WHERE l.employee_id = ? ORDER BY l.start_date DESC, l.id DESC LIMIT ?`).all(v.employeeId, limit) as Record<string, unknown>[]).map(toRequest);
 }
 
 /** HR / COO: pending requests first, then recent decisions. */
-export function allLeave(v: Viewer, limit = 60): LeaveRequest[] {
+export async function allLeave(v: Viewer, limit = 60): Promise<LeaveRequest[]> {
   if (!isManager(v)) throw new AccessDenied("attendance", v.role);
   return (
-    db()
+    await db()
       .prepare(`${SELECT} ORDER BY l.status = 'pending' DESC, CASE WHEN l.status = 'pending' THEN l.start_date END ASC, l.created_at DESC LIMIT ?`)
       .all(limit) as Record<string, unknown>[]
   ).map(toRequest);
 }
 
-export const pendingLeaveCount = () => (db().prepare("SELECT COUNT(*) AS n FROM leave_requests WHERE status = 'pending'").get() as { n: number }).n;
+export const pendingLeaveCount = async () => (await db().prepare("SELECT COUNT(*) AS n FROM leave_requests WHERE status = 'pending'").get() as { n: number }).n;
 
 /** Used and pending days per type in the current year. */
-export function balances(employeeId: number, year = today().slice(0, 4)): LeaveBalance[] {
-  const rows = db()
+export async function balances(employeeId: number, year = today().slice(0, 4)): Promise<LeaveBalance[]> {
+  const rows = await db()
     .prepare(
       `SELECT type, SUM(CASE WHEN status = 'approved' THEN days ELSE 0 END) AS used, SUM(CASE WHEN status = 'pending' THEN days ELSE 0 END) AS pending
        FROM leave_requests WHERE employee_id = ? AND substr(start_date, 1, 4) = ? GROUP BY type`,
@@ -113,12 +113,12 @@ export function balances(employeeId: number, year = today().slice(0, 4)): LeaveB
 }
 
 /** Who is off today (approved leave covering today). */
-export function onLeaveToday(): number {
+export async function onLeaveToday(): Promise<number> {
   const t = today();
-  return (db().prepare("SELECT COUNT(DISTINCT employee_id) AS n FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ?").get(t, t) as { n: number }).n;
+  return (await db().prepare("SELECT COUNT(DISTINCT employee_id) AS n FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ?").get(t, t) as { n: number }).n;
 }
 
-export function requestLeave(v: Viewer, input: { type: string; start: string; end: string; reason: string }): LeaveRequest {
+export async function requestLeave(v: Viewer, input: { type: string; start: string; end: string; reason: string }): Promise<LeaveRequest> {
   const type = input.type as LeaveType;
   if (!LEAVE_TYPES.includes(type)) throw new Error("Pick a leave type.");
   const re = /^\d{4}-\d{2}-\d{2}$/;
@@ -131,30 +131,30 @@ export function requestLeave(v: Viewer, input: { type: string; start: string; en
   const days = workingDays(input.start, input.end).length;
   if (!days) throw new Error("Those dates are all on a weekend.");
 
-  const overlap = db()
+  const overlap = await db()
     .prepare("SELECT 1 FROM leave_requests WHERE employee_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?")
     .get(v.employeeId, input.end, input.start);
   if (overlap) throw new Error("You already have leave booked or requested on some of those days.");
 
-  const bal = balances(v.employeeId, input.start.slice(0, 4)).find((b) => b.type === type)!;
+  const bal = (await balances(v.employeeId, input.start.slice(0, 4))).find((b) => b.type === type)!;
   if (bal.used + bal.pending + days > bal.total) throw new Error(`That's ${days} days, but you have ${Math.max(bal.total - bal.used - bal.pending, 0)} ${leaveLabel[type].toLowerCase()} days left (counting pending requests).`);
 
   const id = Number(
-    db()
+    (await db()
       .prepare("INSERT INTO leave_requests (employee_id, type, start_date, end_date, days, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)")
-      .run(v.employeeId, type, input.start, input.end, days, reason, new Date().toISOString()).lastInsertRowid,
+      .run(v.employeeId, type, input.start, input.end, days, reason, new Date().toISOString())).lastInsertRowid,
   );
   const span = spanOf(input.start, input.end);
-  log(v.employeeId, v.employeeId, "leave_requested", `${v.name} requested ${plural(days)} of ${type} leave (${span})`);
-  notify(managerIds(), {
+  await log(v.employeeId, v.employeeId, "leave_requested", `${v.name} requested ${plural(days)} of ${type} leave (${span})`);
+  await notify(await managerIds(), {
     actorId: v.employeeId,
     kind: "leave_request",
     title: `${v.name} requested ${plural(days)} of ${type} leave`,
     body: `${span} · ${reason}`,
     href: linkTo(id),
   });
-  audit({ actor: "user", viewer: v, action: `Requested ${type} leave ${span}`, scopes: ["attendance"], outcome: "proposed" });
-  return toRequest(db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown>);
+  await audit({ actor: "user", viewer: v, action: `Requested ${type} leave ${span}`, scopes: ["attendance"], outcome: "proposed" });
+  return toRequest(await db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown>);
 }
 
 /** What happened when an employee cancelled or cut short their leave. */
@@ -167,8 +167,8 @@ export type LeaveChange = { kind: "cancelled" | "ended_early"; returned: number;
  *    and the rest go back to the balance (cancelled outright if it started today).
  * Leave days from today on are removed from attendance, so they can check in.
  */
-export function cancelLeave(v: Viewer, id: number): LeaveChange {
-  const r = db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown> | undefined;
+export async function cancelLeave(v: Viewer, id: number): Promise<LeaveChange> {
+  const r = await db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown> | undefined;
   const req = r ? toRequest(r) : null;
   if (!req || req.person.id !== v.employeeId) throw new Error("That request isn't yours.");
   if (req.status !== "pending" && req.status !== "approved") throw new Error("That request is already closed.");
@@ -180,20 +180,20 @@ export function cancelLeave(v: Viewer, id: number): LeaveChange {
   const used = started && newEnd >= req.start_date ? workingDays(req.start_date, newEnd).length : 0;
   const change: LeaveChange = { kind: used > 0 ? "ended_early" : "cancelled", returned: req.days - used, used, type: req.type };
 
-  tx(() => {
+  await tx(async () => {
     if (change.kind === "ended_early") {
-      db()
+      await db()
         .prepare(
           "UPDATE leave_requests SET end_date = ?, days = ?, original_end_date = COALESCE(original_end_date, end_date), original_days = COALESCE(original_days, days) WHERE id = ? AND status = 'approved'",
         )
         .run(newEnd, used, id);
     } else {
-      db().prepare("UPDATE leave_requests SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'approved')").run(id);
+      await db().prepare("UPDATE leave_requests SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'approved')").run(id);
     }
     // Free the days that are no longer leave (never touching a day they already checked in on).
     if (req.status === "approved") {
       const from = change.kind === "ended_early" ? t : req.start_date;
-      db().prepare("DELETE FROM attendance WHERE employee_id = ? AND status = 'leave' AND check_in IS NULL AND date BETWEEN ? AND ?").run(v.employeeId, from, req.end_date);
+      await db().prepare("DELETE FROM attendance WHERE employee_id = ? AND status = 'leave' AND check_in IS NULL AND date BETWEEN ? AND ?").run(v.employeeId, from, req.end_date);
     }
   });
 
@@ -210,59 +210,59 @@ export function cancelLeave(v: Viewer, id: number): LeaveChange {
       : req.status === "approved"
         ? `${span} · ${plural(change.returned)} back to their balance`
         : span;
-  log(v.employeeId, v.employeeId, "leave_decided", `${title} (${body})`);
-  notify(managerIds(), { actorId: v.employeeId, kind: "leave_cancelled", title, body, href: linkTo(id) });
-  audit({ actor: "user", viewer: v, action: `${change.kind === "ended_early" ? "Ended leave early" : "Cancelled leave"} #${id}: ${plural(change.returned)} returned`, scopes: ["attendance"], outcome: "executed" });
+  await log(v.employeeId, v.employeeId, "leave_decided", `${title} (${body})`);
+  await notify(await managerIds(), { actorId: v.employeeId, kind: "leave_cancelled", title, body, href: linkTo(id) });
+  await audit({ actor: "user", viewer: v, action: `${change.kind === "ended_early" ? "Ended leave early" : "Cancelled leave"} #${id}: ${plural(change.returned)} returned`, scopes: ["attendance"], outcome: "executed" });
   return change;
 }
 
 /** Approved leave covering today for this employee, if any (checking in ends it). */
-export function leaveToday(v: Viewer): LeaveRequest | null {
+export async function leaveToday(v: Viewer): Promise<LeaveRequest | null> {
   const t = today();
-  const r = db().prepare(`${SELECT} WHERE l.employee_id = ? AND l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?`).get(v.employeeId, t, t) as
+  const r = await db().prepare(`${SELECT} WHERE l.employee_id = ? AND l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?`).get(v.employeeId, t, t) as
     | Record<string, unknown>
     | undefined;
   return r ? toRequest(r) : null;
 }
 
-export function decideLeave(v: Viewer, id: number, decision: "approved" | "declined", note?: string): string {
+export async function decideLeave(v: Viewer, id: number, decision: "approved" | "declined", note?: string): Promise<string> {
   if (!isManager(v)) throw new AccessDenied("attendance", v.role);
-  const r = db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown> | undefined;
+  const r = await db().prepare(`${SELECT} WHERE l.id = ?`).get(id) as Record<string, unknown> | undefined;
   if (!r) throw new Error("Request not found.");
   const req = toRequest(r);
   if (req.status !== "pending") throw new Error("That request was already handled.");
   if (req.person.id === v.employeeId) throw new Error("You can't approve your own leave.");
 
   const clean = note?.trim().slice(0, 300) || null;
-  tx(() => {
+  await tx(async () => {
     // Only a still-pending request changes, so HR and the COO can't both decide it.
-    const changed = db()
+    const changed = (await db()
       .prepare("UPDATE leave_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ? AND status = 'pending'")
-      .run(decision, new Date().toISOString(), v.employeeId, clean, id).changes;
+      .run(decision, new Date().toISOString(), v.employeeId, clean, id)).changes;
     if (!changed) throw new Error("That request was already handled.");
     if (decision === "approved") {
       const up = db().prepare(
-        "INSERT INTO attendance (employee_id, date, status) VALUES (?, ?, 'leave') ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave' WHERE check_in IS NULL",
+        "INSERT INTO attendance (employee_id, date, status) VALUES (?, ?, 'leave') ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave' WHERE attendance.check_in IS NULL",
       );
-      for (const day of workingDays(req.start_date, req.end_date)) up.run(req.person.id, day);
+      for (const day of workingDays(req.start_date, req.end_date)) await up.run(req.person.id, day);
     }
   });
   const span = spanOf(req.start_date, req.end_date);
-  log(v.employeeId, req.person.id, "leave_decided", `${v.name} ${decision} ${req.person.name}'s ${req.type} leave (${span})`);
+  await log(v.employeeId, req.person.id, "leave_decided", `${v.name} ${decision} ${req.person.name}'s ${req.type} leave (${span})`);
   // The employee hears the answer; the other managers see it was handled.
-  notify([req.person.id], {
+  await notify([req.person.id], {
     actorId: v.employeeId,
     kind: "leave_decided",
     title: `${v.name} ${decision} your ${req.type} leave (${plural(req.days)})`,
     body: clean ? `${span} · “${clean}”` : span,
     href: linkTo(id),
   });
-  notify(
-    managerIds().filter((m) => m !== req.person.id),
+  await notify(
+    (await managerIds()).filter((m) => m !== req.person.id),
     { actorId: v.employeeId, kind: "leave_decided", title: `${v.name} ${decision} ${req.person.name}'s ${req.type} leave`, body: span, href: linkTo(id) },
   );
   const msg = `${decision === "approved" ? "Approved" : "Declined"} ${req.person.name}'s ${req.type} leave (${span})`;
-  audit({ actor: "user", viewer: v, action: msg, scopes: ["attendance"], outcome: decision === "approved" ? "approved" : "declined" });
+  await audit({ actor: "user", viewer: v, action: msg, scopes: ["attendance"], outcome: decision === "approved" ? "approved" : "declined" });
   return msg;
 }
 
@@ -270,7 +270,7 @@ export function decideLeave(v: Viewer, id: number, decision: "approved" | "decli
  * For HR and the COO while deciding: how much leave of that type the person has
  * left, and who in the same domain is already off on any of those days.
  */
-export function leaveContext(v: Viewer, reqs: LeaveRequest[]): Record<number, { left: number; total: number; overlap: string[] }> {
+export async function leaveContext(v: Viewer, reqs: LeaveRequest[]): Promise<Record<number, { left: number; total: number; overlap: string[] }>> {
   if (!isManager(v)) throw new AccessDenied("attendance", v.role);
   const out: Record<number, { left: number; total: number; overlap: string[] }> = {};
   const clash = db().prepare(
@@ -279,8 +279,8 @@ export function leaveContext(v: Viewer, reqs: LeaveRequest[]): Record<number, { 
   );
   for (const r of reqs) {
     if (r.status !== "pending") continue;
-    const b = balances(r.person.id, r.start_date.slice(0, 4)).find((x) => x.type === r.type)!;
-    const others = clash.all(r.id, r.person.id, r.person.department, r.end_date, r.start_date) as { name: string }[];
+    const b = (await balances(r.person.id, r.start_date.slice(0, 4))).find((x) => x.type === r.type)!;
+    const others = await clash.all(r.id, r.person.id, r.person.department, r.end_date, r.start_date) as { name: string }[];
     // Balance before this request (its own days are already counted as pending).
     out[r.id] = { left: Math.max(b.total - b.used - (b.pending - r.days), 0), total: b.total, overlap: others.map((o) => o.name) };
   }

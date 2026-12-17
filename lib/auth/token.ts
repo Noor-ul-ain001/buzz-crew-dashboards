@@ -53,5 +53,29 @@ export function verifySession(token: string | undefined): SessionPayload | null 
   }
 }
 
+/** Signed proof that this browser made the access request for `email` (so it may fill in its details). */
+export const REQUEST_COOKIE = "bz_req";
+export const REQUEST_TTL_S = 60 * 60 * 24 * 30;
+
+export function signRequest(email: string): string {
+  const body = Buffer.from(JSON.stringify({ req: email, exp: Math.floor(Date.now() / 1000) + REQUEST_TTL_S })).toString("base64url");
+  return `${body}.${mac(body)}`;
+}
+
+export function verifyRequest(token: string | undefined): string | null {
+  if (!token) return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const a = Buffer.from(sig);
+  const b = Buffer.from(mac(body));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString()) as { req?: unknown; exp?: number };
+    return typeof p.req === "string" && (p.exp ?? 0) > Date.now() / 1000 ? p.req : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The dashboard each role lands on. */
 export const homeFor = (role: Role) => (role === "coo" ? "/coo" : role === "hr" ? "/hr" : "/crew");
