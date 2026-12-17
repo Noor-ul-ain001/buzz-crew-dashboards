@@ -6,6 +6,7 @@ import { chatState, sendChat, startDm, type ChatArea, type ChatState } from "../
 import { toPerson } from "../coo/_components/erp-ui";
 import { AvatarChip } from "./avatar";
 import { Icon } from "./icon";
+import { officeTime } from "@/lib/erp/dates";
 
 const POLL_MS = 4000;
 const tints = ["#6b3f98", "#3f97ab", "#25788c", "#8c62b3", "#b5762f", "#4b2f86"];
@@ -18,10 +19,10 @@ const initials = (name: string) =>
     .join("")
     .toUpperCase();
 
-const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const time = (at: string) => officeTime(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 function dayLabel(at: string) {
-  const d = new Date(at);
-  const t = new Date();
+  const d = officeTime(at);
+  const t = officeTime();
   const y = new Date(t);
   y.setDate(t.getDate() - 1);
   if (d.toDateString() === t.toDateString()) return "Today";

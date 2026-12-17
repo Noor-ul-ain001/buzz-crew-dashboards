@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { signOut } from "@/lib/auth/actions";
 import { requireRole } from "@/lib/auth/viewer";
+import { searchRecords } from "@/lib/erp/search";
 import { db } from "@/lib/erp/db";
 import { today } from "@/lib/erp/dates";
 import { listWork, myToday } from "@/lib/erp/work";
@@ -62,7 +63,8 @@ async function CrewShell({ children }: { children: React.ReactNode }) {
       recentTitle="Due soon"
       recent={recent.length ? recent : [{ title: "No open tasks", meta: "You're all caught up", href: "/crew/tasks" }]}
       recentCta={{ label: "View all tasks", href: "/crew/tasks" }}
-      searchPlaceholder="Search your tasks"
+      searchRecords={await searchRecords(v)}
+      searchPlaceholder="Search your tasks and leads"
       action={<CheckPill state={toCheckState(await myToday(v))} />}
       profileAction={
         <form action={signOut}>

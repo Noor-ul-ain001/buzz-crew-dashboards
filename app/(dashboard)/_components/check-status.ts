@@ -1,5 +1,7 @@
 /* Today's check in/out state, read from the ERP on the server and passed down. */
 
+import { officeTime } from "@/lib/erp/dates";
+
 export type CheckState = {
   checkedIn: boolean;
   /** first check-in time today, "HH:MM", or null before checking in */
@@ -16,7 +18,7 @@ export function toCheckState(row: { check_in: string | null; check_out: string |
 }
 
 export function nowHHMM() {
-  const d = new Date();
+  const d = officeTime();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 

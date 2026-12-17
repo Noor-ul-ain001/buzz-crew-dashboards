@@ -42,7 +42,7 @@ function approvalRow(a: Approval): TableRow {
     status: a.status === "pending" ? "approval" : a.status,
     sensitive: a.sensitive,
     result: a.status === "pending" ? null : `${a.decided_by ?? "Manager"}: ${a.execution_result ?? "declined"}`,
-    date: fmtShort((a.decided_at ?? a.created_at).slice(0, 10)),
+    date: fmtShort(a.decided_at ?? a.created_at),
   };
 }
 

@@ -5,9 +5,9 @@ import { runScheduled, systemViewer } from "@/lib/erp/automation";
 export const maxDuration = 300;
 
 /**
- * Scheduled reports and recommendations. Point a scheduler (Vercel Cron,
- * GitHub Actions, crontab) at this URL once a day with
- * `Authorization: Bearer $CRON_SECRET`.
+ * Scheduled reports and recommendations. vercel.json runs it daily at 04:00 UTC
+ * (09:00 in the office); Vercel Cron sends `Authorization: Bearer $CRON_SECRET`
+ * itself. Another scheduler (GitHub Actions, crontab) can call it the same way.
  */
 export async function GET(req: Request) {
   await connection();

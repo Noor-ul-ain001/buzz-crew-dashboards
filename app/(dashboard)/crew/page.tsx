@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/viewer";
-import { addDays, iso, today, todayDate } from "@/lib/erp/dates";
+import { addDays, iso, officeTime, today, todayDate } from "@/lib/erp/dates";
 import { completionsByDay, listWork, myToday } from "@/lib/erp/work";
 import { ActivityCard, CtaCard, FeatureCard, GlassCard, HomeGrid, PromptHero, RailCard } from "../_components/glass";
 import { Icon } from "../_components/icon";
@@ -43,7 +43,7 @@ export default async function CrewDeskPage() {
   ];
   const upcoming = open.slice(0, 4);
 
-  const hour = new Date().getHours();
+  const hour = officeTime().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (

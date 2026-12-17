@@ -2,7 +2,7 @@ import "server-only";
 import { assertCan, type Viewer } from "./access";
 import { propose } from "./approvals";
 import { db } from "./db";
-import { addDays, iso, today, todayDate, weekStart } from "./dates";
+import { addDays, iso, officeDay, today, todayDate, weekStart } from "./dates";
 import { listTasks, pendingPayments, projectStatus, salesPipeline, unusualAttendance, workflowPerformance, workload, type EmployeeRef } from "./queries";
 
 /**
@@ -138,7 +138,7 @@ export async function smartAlerts(v: Viewer): Promise<Alert[]> {
       detail: `“${text}” Reported ${waiting}, not acknowledged yet.`,
       department: r.department,
       people: [{ id: r.eid, name: r.name, job_title: r.job_title, department: r.department, avatar: JSON.parse(r.avatar) }],
-      date: iso(new Date(r.created_at)),
+      date: officeDay(r.created_at),
     });
   }
 

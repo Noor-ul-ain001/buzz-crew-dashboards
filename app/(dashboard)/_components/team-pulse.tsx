@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Activity, TeamDay } from "@/lib/erp/work";
-import { fmtTime, iso, relativeDay } from "@/lib/erp/dates";
+import { fmtTime, relativeDay } from "@/lib/erp/dates";
 import { toPerson } from "../coo/_components/erp-ui";
 import { AvatarChip } from "./avatar";
 import { Icon, type IconName } from "./icon";
@@ -109,7 +109,7 @@ export function ActivityFeed({ items, empty = "Nothing yet today." }: { items: A
             <span className="min-w-0 flex-1">
               <span className="block text-[0.76rem] font-bold leading-snug">{a.text}</span>
               <span className="block text-[0.64rem] font-semibold text-[#1b1d45]/45">
-                {relativeDay(iso(new Date(a.at)))} · {fmtTime(a.at)}
+                {relativeDay(a.at)} · {fmtTime(a.at)}
               </span>
             </span>
           </li>

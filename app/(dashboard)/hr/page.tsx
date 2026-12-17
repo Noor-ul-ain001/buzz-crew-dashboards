@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/viewer";
-import { today } from "@/lib/erp/dates";
+import { officeTime, today } from "@/lib/erp/dates";
 import { completionsByDay, listWork, recentActivity, teamToday, workSummary } from "@/lib/erp/work";
 import { AvatarChip } from "../_components/avatar";
 import { ActivityCard, CtaCard, GlassCard, HomeGrid, PromptHero, RailCard } from "../_components/glass";
@@ -40,7 +40,7 @@ export default async function HrDeskPage() {
   }
   const busiest = [...openBy.values()].sort((a, b) => b.open - a.open)[0];
 
-  const hour = new Date().getHours();
+  const hour = officeTime().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (

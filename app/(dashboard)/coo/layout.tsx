@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { signOut } from "@/lib/auth/actions";
 import { pendingAccessCount } from "@/lib/auth/accounts";
 import { requireRole } from "@/lib/auth/viewer";
+import { searchRecords } from "@/lib/erp/search";
 import { listConversations } from "@/lib/ai/conversations";
 import { db } from "@/lib/erp/db";
 import { relativeDay } from "@/lib/erp/dates";
@@ -61,6 +62,7 @@ async function CooShell({ children }: { children: React.ReactNode }) {
       recentTitle="Recent questions"
       recent={recent.length ? recent : [{ title: "Ask your first question", meta: "Buzz AI", href: "/coo/assistant" }]}
       recentCta={{ label: "Ask Buzz AI", href: "/coo/assistant" }}
+      searchRecords={await searchRecords(v)}
       searchPlaceholder="Search people, projects, invoices"
       action={
         <Link href="/coo/reports" aria-label="New report" className="bz-pane flex h-11 items-center gap-2 rounded-full px-3.5 text-[0.8rem] font-extrabold sm:px-4">
