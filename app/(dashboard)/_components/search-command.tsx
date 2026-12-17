@@ -35,7 +35,9 @@ export function SearchCommand({ placeholder, askHref, items }: { placeholder: st
   }, [open]);
 
   const query = q.trim().toLowerCase();
-  const matches = (query ? items.filter((i) => i.label.toLowerCase().includes(query) || i.sub?.toLowerCase().includes(query)) : items.filter((i) => !i.record)).slice(0, 8);
+  const hits = query ? items.filter((i) => i.label.toLowerCase().includes(query) || i.sub?.toLowerCase().includes(query)) : items.filter((i) => !i.record);
+  // a recent item that is also a record (a task due soon) shows once, as the record
+  const matches = hits.filter((i) => i.record || !hits.some((r) => r.record && r.label === i.label)).slice(0, 8);
 
   function go(href: string) {
     setOpen(false);

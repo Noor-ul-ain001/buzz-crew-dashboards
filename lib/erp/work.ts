@@ -2,7 +2,7 @@ import "server-only";
 import { db, tx } from "./db";
 import { AccessDenied, assertCan, ownOnly, type Viewer } from "./access";
 import { audit } from "./audit";
-import { addDays, iso, officeDay, officeTime, today, todayDate } from "./dates";
+import { addDays, iso, isWeekend, officeDay, officeTime, parse, today, todayDate } from "./dates";
 
 /**
  * The day-to-day work loop between HR, employees and the COO:
@@ -285,6 +285,45 @@ export async function checkOut(v: Viewer): Promise<DayRecord> {
   await log(v.employeeId, v.employeeId, "check_out", `${v.name} checked out at ${now}`);
   await audit({ actor: "user", viewer: v, action: "Checked out", scopes: ["attendance"], outcome: "executed" });
   return (await myToday(v))!;
+}
+
+const ABSENCES_MARKED_THROUGH = "absences_marked_through";
+
+/**
+ * Records "absent" for working days (Mon-Fri) before today on which someone who
+ * can check in (an employee account) has no attendance row: no check-in, no
+ * leave. Without these rows a missed day counted nowhere, so attendance rates
+ * only covered days people came in. Runs from the scheduled job and remembers
+ * the last day done in `meta`. The first run marks nothing and starts counting
+ * from today, so days before absences were tracked are left alone. Returns the
+ * rows added.
+ */
+export async function markAbsences(): Promise<number> {
+  const yesterday = addDays(todayDate(), -1);
+  const done = (await db().prepare("SELECT value FROM meta WHERE key = ?").get(ABSENCES_MARKED_THROUGH)) as { value: string } | undefined;
+  let day = done ? addDays(parse(done.value), 1) : todayDate(); // first run: nothing before today
+  const floor = addDays(yesterday, -30); // never reach back more than a month
+  if (day < floor) day = floor;
+  let added = 0;
+  for (; iso(day) <= iso(yesterday); day = addDays(day, 1)) {
+    if (isWeekend(day)) continue;
+    const d = iso(day);
+    const r = await db()
+      .prepare(
+        `INSERT INTO attendance (employee_id, date, check_in, check_out, status)
+         SELECT e.id, ?, NULL, NULL, 'absent' FROM employees e
+         WHERE e.status = 'active' AND e.hire_date <= ?
+           AND EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.role = 'employee')
+           AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.employee_id = e.id AND a.date = ?)
+         ON CONFLICT (employee_id, date) DO NOTHING`,
+      )
+      .run(d, d, d);
+    added += r.changes;
+  }
+  await db()
+    .prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    .run(ABSENCES_MARKED_THROUGH, iso(yesterday));
+  return added;
 }
 
 export type TeamDay = { person: PersonRef; status: "present" | "late" | "remote" | "absent" | "leave" | "not_in"; check_in: string | null; check_out: string | null };

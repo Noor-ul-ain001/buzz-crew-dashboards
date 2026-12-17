@@ -5,6 +5,7 @@ import { db } from "./db";
 import { lastRun, markRun, recommend } from "./intelligence";
 import { generateReport, isDue, latestReport, type ReportKind } from "./reports";
 import { today } from "./dates";
+import { markAbsences } from "./work";
 
 /**
  * The scheduled side of the assistant: once a day it refreshes the
@@ -29,18 +30,19 @@ export async function refreshRecommendations(v: Viewer) {
   await audit({ actor: "ai", viewer: v, action: `Refreshed recommendations (${r.insights.length} insights, ${r.filed} new proposals)`, scopes: ["tasks", "sales", "finance", "workflows"], outcome: "read" });
 }
 
-export async function runScheduled(v: Viewer): Promise<{ reports: { kind: ReportKind; id: number }[] }> {
+export async function runScheduled(v: Viewer): Promise<{ absences: number; reports: { kind: ReportKind; id: number }[] }> {
   if (running) {
     await running;
-    return { reports: [] };
+    return { absences: 0, reports: [] };
   }
   const job = (async () => {
+    const absences = await markAbsences(); // before the reports, so yesterday's absences are in them
     await refreshRecommendations(v);
     const made: { kind: ReportKind; id: number }[] = [];
     for (const kind of ["daily", "weekly", "monthly"] as ReportKind[]) {
       if (isDue(kind, await latestReport(v, kind))) made.push({ kind, id: await generateReport(v, kind, { scheduled: true }) });
     }
-    return { reports: made };
+    return { absences, reports: made };
   })();
   running = job;
   try {
