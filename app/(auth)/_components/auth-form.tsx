@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { passwordSignIn, passwordSignUp, saveDetails, type DetailsState, type PasswordSignInState, type SignUpState } from "@/lib/auth/actions";
 import { FacebookIcon, GitHubIcon, GoogleIcon } from "./decor";
 
@@ -60,6 +60,31 @@ function Input({ label, ...props }: { label: string } & React.InputHTMLAttribute
     <label className="block min-w-0">
       <span className="sr-only">{label}</span>
       <input {...props} placeholder={label} className={field} />
+    </label>
+  );
+}
+
+/** A password field with an eye button that shows or hides what was typed. */
+function PasswordInput({ label, ...props }: { label: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <label className="relative block min-w-0">
+      <span className="sr-only">{label}</span>
+      <input {...props} type={shown ? "text" : "password"} placeholder={label} className={`${field} pr-12`} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        title={shown ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-full text-[var(--bz-muted)] transition-colors hover:text-[var(--bz-violet)] focus-visible:text-[var(--bz-violet)] focus-visible:outline-none"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          {shown ? null : <path d="M4 4l16 16" />}
+        </svg>
+      </button>
     </label>
   );
 }
@@ -211,7 +236,7 @@ function SignInForm() {
   return (
     <form action={action} className="mt-1 flex flex-col gap-3">
       <Input label="Email" name="email" type="email" autoComplete="username" required defaultValue={state.email} />
-      <Input label="Password" name="password" type="password" autoComplete="current-password" required />
+      <PasswordInput label="Password" name="password" autoComplete="current-password" required />
       {state.error ? <Alert>{state.error}</Alert> : null}
       <button type="submit" disabled={busy} className={submit}>
         {busy ? "Signing in…" : "Sign in"}
@@ -229,8 +254,8 @@ function SignUpForm({ departments }: { departments: string[] }) {
     <form action={action} className="mt-1 flex flex-col gap-3">
       <AboutFields key={state.error ?? ""} departments={departments} v={state} />
       <Input label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
-      <Input label="Password (8+ characters)" name="password" type="password" autoComplete="new-password" required minLength={8} />
-      <Input label="Confirm password" name="confirm" type="password" autoComplete="new-password" required minLength={8} />
+      <PasswordInput label="Password (8+ characters)" name="password" autoComplete="new-password" required minLength={8} />
+      <PasswordInput label="Confirm password" name="confirm" autoComplete="new-password" required minLength={8} />
       {state.error ? <Alert>{state.error}</Alert> : null}
       <button type="submit" disabled={busy} className={submit}>
         {busy ? "Sending…" : "Request access"}
