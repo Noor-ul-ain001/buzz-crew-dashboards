@@ -1,6 +1,8 @@
 import "server-only";
 import type { Viewer } from "./access";
 import { db } from "./db";
+import { fmtDay } from "./dates";
+import { statusLabel, type TaskStatus } from "./work";
 
 /** A record the top-bar search can find. Shown only when the query matches it. */
 export type SearchRecord = { label: string; sub: string; href: string; icon: "users" | "pie" | "wallet" | "tasks" | "briefcase" };
@@ -29,7 +31,7 @@ export async function searchRecords(v: Viewer): Promise<SearchRecord[]> {
 
     const projects = (await d.prepare(`SELECT name, status FROM projects ORDER BY name LIMIT ${LIMIT}`).all()) as { name: string; status: string }[];
     for (const p of projects)
-      out.push({ label: p.name, sub: `Project · ${p.status.replace("_", " ")}`, href: area === "coo" ? "/coo/business?tab=projects" : "/hr/projects", icon: "pie" });
+      out.push({ label: p.name, sub: `Project · ${p.status[0].toUpperCase()}${p.status.slice(1).replace("_", " ")}`, href: area === "coo" ? "/coo/business?tab=projects" : "/hr/projects", icon: "pie" });
   }
 
   if (v.role === "coo") {
@@ -39,26 +41,26 @@ export async function searchRecords(v: Viewer): Promise<SearchRecord[]> {
     const invoices = (await d
       .prepare(`SELECT i.number, i.status, c.name AS client FROM invoices i JOIN clients c ON c.id = i.client_id ORDER BY i.id DESC LIMIT ${LIMIT}`)
       .all()) as { number: string; status: string; client: string }[];
-    for (const i of invoices) out.push({ label: i.number, sub: `Invoice · ${i.client} · ${i.status}`, href: "/coo/business?tab=invoices", icon: "wallet" });
+    for (const i of invoices) out.push({ label: i.number, sub: `Invoice · ${i.client} · ${i.status[0].toUpperCase()}${i.status.slice(1)}`, href: "/coo/business?tab=invoices", icon: "wallet" });
   }
 
   if (v.role === "hr") {
     const tasks = (await d
       .prepare(`SELECT t.title, t.status, e.name AS assignee FROM tasks t JOIN employees e ON e.id = t.assignee_id WHERE t.status != 'done' ORDER BY t.id DESC LIMIT ${LIMIT}`)
       .all()) as { title: string; status: string; assignee: string }[];
-    for (const t of tasks) out.push({ label: t.title, sub: `Task · ${t.assignee} · ${t.status}`, href: "/hr/tasks", icon: "tasks" });
+    for (const t of tasks) out.push({ label: t.title, sub: `Task · ${t.assignee} · ${statusLabel[t.status as TaskStatus] ?? t.status}`, href: "/hr/tasks", icon: "tasks" });
   }
 
   if (v.role === "employee") {
     const tasks = (await d
       .prepare(`SELECT title, status, due_date FROM tasks WHERE assignee_id = ? ORDER BY (status = 'done'), due_date LIMIT ${LIMIT}`)
       .all(v.employeeId)) as { title: string; status: string; due_date: string }[];
-    for (const t of tasks) out.push({ label: t.title, sub: `Task · ${t.status} · due ${t.due_date}`, href: "/crew/tasks", icon: "tasks" });
+    for (const t of tasks) out.push({ label: t.title, sub: `Task · ${statusLabel[t.status as TaskStatus] ?? t.status} · due ${fmtDay(t.due_date)}`, href: "/crew/tasks", icon: "tasks" });
 
     const leads = (await d
       .prepare(`SELECT c.name AS client, l.stage FROM leads l JOIN clients c ON c.id = l.client_id WHERE l.agent_id = ? ORDER BY l.updated_at DESC LIMIT ${LIMIT}`)
       .all(v.employeeId)) as { client: string; stage: string }[];
-    for (const l of leads) out.push({ label: l.client, sub: `Lead · ${l.stage}`, href: "/crew/leads", icon: "briefcase" });
+    for (const l of leads) out.push({ label: l.client, sub: `Lead · ${l.stage[0].toUpperCase()}${l.stage.slice(1)}`, href: "/crew/leads", icon: "briefcase" });
   }
 
   return out;
